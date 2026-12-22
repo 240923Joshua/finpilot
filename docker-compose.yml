@@ -1,0 +1,29 @@
+services:
+  # Relational Database
+  postgres:
+    image: postgres:15-alpine
+    container_name: finpilot_postgres
+    restart: always
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: finpilot_db
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+
+  # Vector Database (RAG & Cashflow Embeddings)
+  qdrant:
+    image: qdrant/qdrant:latest
+    container_name: finpilot_qdrant
+    restart: always
+    ports:
+      - "6333:6333"
+      - "6334:6334"
+    volumes:
+      - qdrant_data:/qdrant/storage
+
+volumes:
+  postgres_data:
+  qdrant_data:

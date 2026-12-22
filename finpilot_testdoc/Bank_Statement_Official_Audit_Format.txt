@@ -1,0 +1,57 @@
+===============================================================================
+STATE BANK OF INDIA - OFFICIAL ELECTRONIC ACCOUNT STATEMENT
+===============================================================================
+Account Holder Name : Ravi Kumar
+Account Number      : 30981234567
+Account Type        : Savings Bank Account (Regular)
+IFSC Code           : SBIN0001234
+Branch              : Anna Salai, Chennai, Tamil Nadu - 600017
+Statement Period    : 01-Jan-2026 to 30-Jun-2026
+Currency            : INR (Indian Rupee)
+===============================================================================
+
+DATE        NARRATION                                 TYPE       AMOUNT (INR)
+-------------------------------------------------------------------------------
+2026-01-01  NEFT-TATA CONSULTANCY-SALARY CREDIT       CREDIT     45,000.00
+2026-01-03  UPI/RENT PAYMENT TO LANDLORD              DEBIT      10,000.00
+2026-01-05  BESCOM ELECTRICITY BILL PAID              DEBIT       1,800.00
+2026-01-08  MORE SUPERMARKET GROCERY BILL             DEBIT       5,200.00
+2026-01-10  HDFC BANK PERSONAL LOAN EMI               DEBIT       3,500.00
+2026-01-15  MUTUAL FUND SIP WEALTH INVESTMENT         DEBIT       3,000.00
+2026-01-22  SWIGGY RESTAURANT DINING EXPENSE          DEBIT       2,400.00
+
+2026-02-01  NEFT-TATA CONSULTANCY-SALARY CREDIT       CREDIT     45,000.00
+2026-02-03  UPI/RENT PAYMENT TO LANDLORD              DEBIT      10,000.00
+2026-02-06  BESCOM ELECTRICITY UTILITIES              DEBIT       1,750.00
+2026-02-09  RELIANCE FRESH PROVISIONS                 DEBIT       5,400.00
+2026-02-10  HDFC BANK PERSONAL LOAN EMI               DEBIT       3,500.00
+2026-02-15  MUTUAL FUND SIP WEALTH INVESTMENT         DEBIT       3,000.00
+2026-02-20  ZOMATO WEEKEND DINING OUT                 DEBIT       2,100.00
+
+2026-03-01  NEFT-TATA CONSULTANCY-SALARY CREDIT       CREDIT     45,000.00
+2026-03-03  UPI/RENT PAYMENT TO LANDLORD              DEBIT      10,000.00
+2026-03-05  BESCOM ELECTRICITY UTILITIES              DEBIT       1,900.00
+2026-03-08  NILGIRIS GROCERY & ESSENTIALS             DEBIT       5,600.00
+2026-03-10  HDFC BANK PERSONAL LOAN EMI               DEBIT       3,500.00
+2026-03-15  MUTUAL FUND SIP WEALTH INVESTMENT         DEBIT       3,000.00
+2026-03-22  WEEKEND DINING & ENTERTAINMENT            DEBIT       2,800.00
+
+2026-04-01  NEFT-TATA CONSULTANCY-SALARY CREDIT       CREDIT     45,000.00
+2026-04-03  UPI/RENT PAYMENT TO LANDLORD              DEBIT      10,000.00
+2026-04-06  BESCOM ELECTRICITY UTILITIES              DEBIT       1,650.00
+2026-04-10  HDFC BANK PERSONAL LOAN EMI               DEBIT       3,500.00
+2026-04-12  DMART GROCERY & HOUSEHOLD SUPPLIES        DEBIT       5,100.00
+
+2026-05-01  NEFT-TATA CONSULTANCY-SALARY CREDIT       CREDIT     48,000.00
+2026-05-03  UPI/RENT PAYMENT TO LANDLORD              DEBIT      10,000.00
+2026-05-10  HDFC BANK PERSONAL LOAN EMI               DEBIT       3,500.00
+2026-05-14  APOLLO PHARMACY HEALTHCARE EXPENSE        DEBIT       2,200.00
+
+2026-06-01  NEFT-TATA CONSULTANCY-SALARY CREDIT       CREDIT     48,000.00
+2026-06-03  UPI/RENT PAYMENT TO LANDLORD              DEBIT      10,000.00
+2026-06-10  HDFC BANK PERSONAL LOAN EMI               DEBIT       3,500.00
+2026-06-15  MORE SUPERMARKET GROCERY EXPENSE          DEBIT       5,800.00
+-------------------------------------------------------------------------------
+CLOSING BALANCE AS OF 30-JUN-2026: INR 1,42,300.00
+END OF STATEMENT - VERIFIED SECURE DIGITAL EXPORT
+===============================================================================

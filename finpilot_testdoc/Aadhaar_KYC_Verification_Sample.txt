@@ -1,0 +1,13 @@
+GOVERNMENT OF INDIA - UNIQUE IDENTIFICATION AUTHORITY OF INDIA (UIDAI)
+AADHAAR VERIFICATION RECORD
+===============================================================================
+Aadhaar Number : XXXX-XXXX-4912
+Full Name      : Ravi Kumar
+Father's Name  : Sundararajan Kumar
+Date of Birth  : 15-Jun-1995
+Gender         : Male
+Address        : No. 12, Anna Salai, T. Nagar, Chennai, Tamil Nadu - 600017
+Phone Number   : +91 98765 43210
+KYC Status     : VERIFIED & BIOMETRICALLY LINKED
+Issue Date     : 10-Jan-2016
+===============================================================================

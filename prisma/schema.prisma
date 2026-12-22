@@ -1,0 +1,132 @@
+// Prisma Schema for FinPilot Saathi Core Financial Engine
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id               String            @id @default(uuid())
+  fullName         String            @map("full_name")
+  phoneNumber      String            @unique @map("phone_number")
+  email            String?           @unique
+  passwordHash     String?           @map("password_hash")
+  role             String            @default("APPLICANT")
+  dob              DateTime?
+  gender           String?
+  occupation       String?
+  declaredIncome   Float?            @map("declared_income")
+  address          String?
+  pincode          String?
+  bankName         String?           @map("bank_name")
+  accountNumber    String?           @map("account_number")
+  ifscCode         String?           @map("ifsc_code")
+  kycStatus        String            @default("PENDING") @map("kyc_status")
+  createdAt        DateTime          @default(now()) @map("created_at")
+  updatedAt        DateTime          @updatedAt @map("updated_at")
+
+  aaConsents       AaConsent[]
+  transactions     Transaction[]
+  creditEvals      CreditEvaluation[]
+  loanApplications LoanApplication[]
+  userDocuments    UserDocument[]
+
+  @@map("users")
+}
+
+model UserDocument {
+  id         String   @id @default(uuid())
+  userId     String   @map("user_id")
+  docType    String   @map("doc_type") // Aadhaar, PAN, Bank Statement
+  fileName   String   @map("file_name")
+  fileUrl    String?  @map("file_url")
+  ocrText    String?  @map("ocr_text")
+  verified   Boolean  @default(false)
+  uploadedAt DateTime @default(now()) @map("uploaded_at")
+
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_documents")
+}
+
+model AaConsent {
+  id             String        @id @default(uuid())
+  userId         String        @map("user_id")
+  consentHandle  String        @unique @map("consent_handle")
+  fipId          String?       @map("fip_id")
+  status         String        @default("PENDING")
+  dataRangeStart DateTime?     @map("data_range_start")
+  dataRangeEnd   DateTime?     @map("data_range_end")
+  createdAt      DateTime      @default(now()) @map("created_at")
+
+  user           User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("aa_consents")
+}
+
+model Transaction {
+  id           String    @id @default(uuid())
+  userId       String    @map("user_id")
+  accountId    String?   @map("account_id")
+  txnDate      DateTime  @map("txn_date")
+  amount       Float
+  txnType      String    @map("txn_type")
+  narration    String
+  category     String
+  balanceAfter Float?     @map("balance_after")
+  source       String    @default("AA_FEED")
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user         User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("transactions")
+}
+
+model CreditEvaluation {
+  id                  String   @id @default(uuid())
+  userId              String   @map("user_id")
+  pdScore             Float    @map("pd_score") // 0.0000 to 1.0000
+  creditScore         Int      @map("credit_score")               // 300 to 900
+  riskBand            String   @map("risk_band")                  // A, B, C, D, E
+  featureAttributions String?  @map("feature_attributions")
+  modelVersion        String   @map("model_version")
+  evaluatedAt         DateTime @default(now()) @map("evaluated_at")
+
+  user             User              @relation(fields: [userId], references: [id], onDelete: Cascade)
+  loanApplications LoanApplication[]
+
+  @@map("credit_evaluations")
+}
+
+model LoanApplication {
+  id               String           @id @default(uuid())
+  userId           String           @map("user_id")
+  creditEvalId     String?          @map("credit_eval_id")
+  requestedAmount  Float            @map("requested_amount")
+  approvedAmount   Float?           @map("approved_amount")
+  tenureMonths     Int              @map("tenure_months")
+  emiAmount        Float?           @map("emi_amount")
+  status           String           @default("SUBMITTED")
+  officerRemarks   String?          @map("officer_remarks")
+  createdAt        DateTime         @default(now()) @map("created_at")
+
+  user             User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  creditEvaluation CreditEvaluation? @relation(fields: [creditEvalId], references: [id])
+
+  @@map("loan_applications")
+}
+
+model ChatMessage {
+  id        String   @id @default(uuid())
+  userId    String   @map("user_id")
+  sender    String   // 'user' or 'ai'
+  text      String
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("chat_messages")
+}
+

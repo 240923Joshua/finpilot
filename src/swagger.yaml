@@ -1,0 +1,181 @@
+openapi: 3.0.3
+info:
+  title: FinPilot Saathi Core Backend API
+  description: Enterprise credit scoring, cashflow analytics, and Account Aggregator API specification for FinPilot Saathi.
+  version: 1.0.0
+servers:
+  - url: http://localhost:4000/api/v1
+    description: Local Development Server
+
+paths:
+  /health:
+    get:
+      summary: Health check endpoint
+      responses:
+        '200':
+          description: Backend service is healthy
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  status:
+                    type: string
+                    example: "ok"
+                  timestamp:
+                    type: string
+                    example: "2026-07-31T14:25:00.000Z"
+
+  /users:
+    post:
+      summary: Create new applicant user
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - fullName
+                - phoneNumber
+              properties:
+                fullName:
+                  type: string
+                  example: "Ravi Kumar"
+                phoneNumber:
+                  type: string
+                  example: "+919876543210"
+                email:
+                  type: string
+                  example: "ravi.kumar@example.com"
+      responses:
+        '201':
+          description: User created successfully
+
+  /aa/consent:
+    post:
+      summary: Initiate Account Aggregator (AA) Consent Request
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - fipId
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                fipId:
+                  type: string
+                  example: "FIP-SBI-01"
+      responses:
+        '200':
+          description: AA consent handle generated
+
+  /transactions:
+    post:
+      summary: Ingest bank transactions (AA payload or parsed statement)
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - transactions
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                transactions:
+                  type: array
+                  items:
+                    type: object
+                    required:
+                      - txnDate
+                      - amount
+                      - txnType
+                      - narration
+                      - category
+                    properties:
+                      txnDate:
+                        type: string
+                        format: date-time
+                      amount:
+                        type: number
+                      txnType:
+                        type: string
+                        enum: [CREDIT, DEBIT]
+                      narration:
+                        type: string
+                      category:
+                        type: string
+                      balanceAfter:
+                        type: number
+      responses:
+        '201':
+          description: Transactions ingested successfully
+
+  /credit/evaluate/{userId}:
+    post:
+      summary: Trigger PyTorch ML temporal credit scoring for user
+      parameters:
+        - name: userId
+          in: path
+          required: true
+          schema:
+            type: string
+            format: uuid
+      responses:
+        '200':
+          description: Credit score and risk band generated
+          content:
+            application/json:
+              schema:
+                type: object
+                properties:
+                  id:
+                    type: string
+                    format: uuid
+                  pdScore:
+                    type: number
+                    example: 0.0425
+                  creditScore:
+                    type: integer
+                    example: 742
+                  riskBand:
+                    type: string
+                    example: "A"
+                  featureAttributions:
+                    type: object
+
+  /loans/apply:
+    post:
+      summary: Submit new loan application
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required:
+                - userId
+                - requestedAmount
+                - tenureMonths
+              properties:
+                userId:
+                  type: string
+                  format: uuid
+                requestedAmount:
+                  type: number
+                  example: 50000
+                tenureMonths:
+                  type: integer
+                  example: 12
+      responses:
+        '201':
+          description: Loan application submitted successfully
