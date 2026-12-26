@@ -46,13 +46,21 @@ wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%\ml_ser
 
 :: 4. Launch Node.js Core Backend Gateway
 echo  + Launching Express Core Backend Gateway on Port 4000...
-wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%"" && node dist/index.js > ""%FINPILOT_ROOT%\logs\backend.log"" 2>&1"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%"" && node dist/index.js > ""%FINPILOT_ROOT%\logs\backend.log"" 2>&1"
 
 :: 5. Launch Next.js Visual UI
 echo  + Launching Next.js Visual Frontend on Port 3000...
-wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%\frontend"" && npm run dev > ""%FINPILOT_ROOT%\logs\frontend.log"" 2>&1"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%\frontend"" && npm run dev > ""%FINPILOT_ROOT%\logs\frontend.log"" 2>&1"
 
 echo.
+echo Waiting for Visual UI on port 3000...
+for /L %%i in (1,1,15) do (
+    netstat -ano | findstr ":3000 " | findstr "LISTENING" >nul 2>&1
+    if not errorlevel 1 goto :ready
+    ping 127.0.0.1 -n 2 >nul
+)
+:ready
+
 echo =======================================================================
 echo              FinPilot Started Successfully!
 echo =======================================================================
@@ -65,5 +73,4 @@ echo =======================================================================
 echo Opening FinPilot Login in your default browser...
 echo.
 
-ping 127.0.0.1 -n 4 >nul
 start http://localhost:3000/login

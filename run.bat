@@ -49,12 +49,20 @@ echo [4/6] Launching Python RAG LLM Advisor Microservice (Port 8001)...
 wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%\ml_service"" && ""%PYTHON_EXE%"" -m uvicorn rag_service:app --host 127.0.0.1 --port 8001 > ""%FINPILOT_ROOT%\logs\rag_service.log"" 2>&1"
 
 echo [5/6] Launching Node.js Core Backend Gateway (Port 4000)...
-wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%"" && npm run dev > ""%FINPILOT_ROOT%\logs\backend.log"" 2>&1"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%"" && npm run dev > ""%FINPILOT_ROOT%\logs\backend.log"" 2>&1"
 
 echo [6/6] Launching Next.js Visual UI Dashboard (Port 3000)...
-wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%\frontend"" && npm run dev > ""%FINPILOT_ROOT%\logs\frontend.log"" 2>&1"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%\frontend"" && npm run dev > ""%FINPILOT_ROOT%\logs\frontend.log"" 2>&1"
 
 echo.
+echo Waiting for Visual UI on port 3000...
+for /L %%i in (1,1,15) do (
+    netstat -ano | findstr ":3000 " | findstr "LISTENING" >nul 2>&1
+    if not errorlevel 1 goto :ready
+    ping 127.0.0.1 -n 2 >nul
+)
+:ready
+
 echo ===================================================
 echo     FinPilot Started Successfully in Background!
 echo ===================================================
@@ -67,5 +75,4 @@ echo  - Service Logs         : %FINPILOT_ROOT%\logs\
 echo ===================================================
 echo.
 
-timeout /t 4 >nul
 start http://localhost:3000/login
