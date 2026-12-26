@@ -696,6 +696,18 @@ export default function Dashboard() {
       const txnRes = await fetch(`http://localhost:4000/api/v1/transactions/${userId}`);
       const txns = await txnRes.json();
       if (Array.isArray(txns) && txns.length > 0) {
+        setAllTransactions(txns);
+        setActiveStatementName(null);
+
+        const distinctMonths = Math.max(1, new Set(txns.map((t: any) => (t.txnDate || '').slice(0, 7))).size);
+        const creditTotal = txns
+          .filter((t: any) => t.txnType === 'CREDIT')
+          .reduce((sum: number, t: any) => sum + Number(t.amount || 0), 0);
+        const avgMonthlyInflow = Math.round(creditTotal / distinctMonths);
+        const effectiveIncome = avgMonthlyInflow > 0 ? avgMonthlyInflow : userProfile.declaredIncome;
+
+        setCashflowTimeSeries(computeCashflowTimeSeries(txns, effectiveIncome));
+
         const nameMap = new Map<string, ExpenseItem>();
         txns
           .filter((t: any) => t.txnType === 'DEBIT')
@@ -708,10 +720,13 @@ export default function Dashboard() {
               nameMap.set(name, { id: t.id, name, amount: Number(t.amount), userNecessity: 3 });
             }
           });
-        const mapped = Array.from(nameMap.values());
+        const mapped = Array.from(nameMap.values()).map(item => ({
+          ...item,
+          amount: Math.round(item.amount / distinctMonths)
+        }));
         if (mapped.length > 0) {
           setExpenseList(mapped);
-          recalculateScore(mapped, userProfile.declaredIncome, userId);
+          recalculateScore(mapped, effectiveIncome, userId);
         }
       }
     } catch (err) {
@@ -919,21 +934,33 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
     }));
   }, [expenseList]);
 
-  // Dynamic cashflow series that reacts to live expense/income edits and timeframe filter
+  // Dynamic cashflow series anchored to current date & selected range
   const displayCashflowSeries = React.useMemo(() => {
-    const base =
-      allTransactions.length > 0 && cashflowTimeSeries.length > 0
-        ? cashflowTimeSeries
-        : computeCashflowTimeSeries([], userProfile.declaredIncome, totalExpenses);
+    if (allTransactions.length > 0) {
+      const now = new Date();
+      const filteredTxns =
+        cashflowRange === 'all'
+          ? allTransactions
+          : allTransactions.filter((t: any) => {
+              const d = new Date(t.txnDate);
+              if (isNaN(d.getTime())) return true;
+              const monthsBack = cashflowRange === '3m' ? 2 : 5;
+              const cutoff = new Date(now.getFullYear(), now.getMonth() - monthsBack, 1);
+              return d >= cutoff && d <= now;
+            });
 
-    if (cashflowRange === '3m' && base.length > 3) {
-      return base.slice(-3);
+      const txnsToCompute = filteredTxns.length > 0 ? filteredTxns : allTransactions;
+      const computed = computeCashflowTimeSeries(txnsToCompute, userProfile.declaredIncome, totalExpenses);
+      if (cashflowRange === '3m' && computed.length > 3) return computed.slice(-3);
+      if (cashflowRange === '6m' && computed.length > 6) return computed.slice(-6);
+      return computed;
     }
-    if (cashflowRange === '6m' && base.length > 6) {
-      return base.slice(-6);
-    }
+
+    const base = computeCashflowTimeSeries([], userProfile.declaredIncome, totalExpenses);
+    if (cashflowRange === '3m' && base.length > 3) return base.slice(-3);
+    if (cashflowRange === '6m' && base.length > 6) return base.slice(-6);
     return base;
-  }, [allTransactions.length, cashflowTimeSeries, userProfile.declaredIncome, totalExpenses, cashflowRange]);
+  }, [allTransactions, userProfile.declaredIncome, totalExpenses, cashflowRange]);
 
   const formatCompactInr = (val: number) => {
     if (Math.abs(val) >= 100000) return `₹${(val / 100000).toFixed(1)}L`;

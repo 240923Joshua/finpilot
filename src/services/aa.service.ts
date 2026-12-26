@@ -108,20 +108,104 @@ export class AaService {
     // 2. Transition State PENDING -> ACTIVE
     await this.updateConsentStatus(consent.consentHandle, ConsentStatus.ACTIVE);
 
-    // 3. Generate Realistic Indian Synthetic Transactions (6-month period)
-    const mockTxns = [
-      { txnDate: '2026-02-01T10:00:00Z', amount: 35000, txnType: 'CREDIT' as const, narration: 'NEFT-TATA-SALARY (Feb)', balanceAfter: 35000 },
-      { txnDate: '2026-02-03T14:30:00Z', amount: 10000, txnType: 'DEBIT' as const, narration: 'UPI/RENT/LANDLORD (Feb)', balanceAfter: 25000 },
-      { txnDate: '2026-02-05T18:20:00Z', amount: 1500, txnType: 'DEBIT' as const, narration: 'BESCOM ELECTRICITY BILL (Feb)', balanceAfter: 23500 },
-      { txnDate: '2026-02-07T19:00:00Z', amount: 450, txnType: 'DEBIT' as const, narration: 'SWIGGY FOOD ORDER', balanceAfter: 23050 },
-      { txnDate: '2026-02-10T11:00:00Z', amount: 3500, txnType: 'DEBIT' as const, narration: 'HDFC FINANCE EMI (Feb)', balanceAfter: 19550 },
-      { txnDate: '2026-03-01T10:00:00Z', amount: 35000, txnType: 'CREDIT' as const, narration: 'NEFT-TATA-SALARY (Mar)', balanceAfter: 54550 },
-      { txnDate: '2026-03-03T14:30:00Z', amount: 10000, txnType: 'DEBIT' as const, narration: 'UPI/RENT/LANDLORD (Mar)', balanceAfter: 44550 },
-      { txnDate: '2026-03-06T12:00:00Z', amount: 2000, txnType: 'DEBIT' as const, narration: 'MUTUAL FUND SIP GROWW', balanceAfter: 42550 },
-      { txnDate: '2026-03-10T11:00:00Z', amount: 3500, txnType: 'DEBIT' as const, narration: 'HDFC FINANCE EMI (Mar)', balanceAfter: 39050 }
-    ];
+    // 3. Look up user's declared income and clear prior AA_FEED rows to avoid duplicates
+    let monthlyIncome = 35000;
+    try {
+      const user = await prisma.user.findUnique({ where: { id: userId } });
+      if (user?.declaredIncome && Number(user.declaredIncome) > 0) {
+        monthlyIncome = Number(user.declaredIncome);
+      }
+      await prisma.transaction.deleteMany({
+        where: { userId, source: TxnSource.AA_FEED },
+      });
+    } catch (error: any) {
+      console.warn('[AaService.simulateAaDataSync Cleanup Fallback]:', error.message);
+    }
 
-    // 4. Ingest and Categorize
+    // 4. Generate 6-month transactions anchored to the current date
+    const now = new Date();
+    const mockTxns: Array<{
+      txnDate: string;
+      amount: number;
+      txnType: 'CREDIT' | 'DEBIT';
+      narration: string;
+      balanceAfter: number;
+    }> = [];
+
+    let runningBalance = Math.round(monthlyIncome * 0.4);
+    const rentAmt = Math.round(monthlyIncome * 0.28);
+    const emiAmt = Math.round(monthlyIncome * 0.10);
+    const utilityAmt = Math.round(monthlyIncome * 0.05);
+    const sipAmt = Math.round(monthlyIncome * 0.06);
+
+    for (let offset = 5; offset >= 0; offset--) {
+      const baseMonth = new Date(now.getFullYear(), now.getMonth() - offset, 1);
+      const yr = baseMonth.getFullYear();
+      const mo = baseMonth.getMonth();
+      const monthLabel = baseMonth.toLocaleDateString('en-US', { month: 'short' });
+      const diningAmt = Math.round(monthlyIncome * (0.04 + ((5 - offset) % 3) * 0.015));
+
+      const makeIso = (day: number, hour: number) => {
+        const maxDay = offset === 0 ? Math.min(day, now.getDate()) : day;
+        return new Date(yr, mo, Math.max(1, maxDay), hour, 0, 0).toISOString();
+      };
+
+      runningBalance += monthlyIncome;
+      mockTxns.push({
+        txnDate: makeIso(1, 10),
+        amount: monthlyIncome,
+        txnType: 'CREDIT',
+        narration: `NEFT-SALARY-CREDIT (${monthLabel})`,
+        balanceAfter: runningBalance,
+      });
+
+      runningBalance = Math.max(0, runningBalance - rentAmt);
+      mockTxns.push({
+        txnDate: makeIso(3, 14),
+        amount: rentAmt,
+        txnType: 'DEBIT',
+        narration: `UPI/RENT/HOUSING (${monthLabel})`,
+        balanceAfter: runningBalance,
+      });
+
+      runningBalance = Math.max(0, runningBalance - utilityAmt);
+      mockTxns.push({
+        txnDate: makeIso(5, 18),
+        amount: utilityAmt,
+        txnType: 'DEBIT',
+        narration: `BESCOM ELECTRICITY & UTILITIES (${monthLabel})`,
+        balanceAfter: runningBalance,
+      });
+
+      runningBalance = Math.max(0, runningBalance - diningAmt);
+      mockTxns.push({
+        txnDate: makeIso(7, 19),
+        amount: diningAmt,
+        txnType: 'DEBIT',
+        narration: `SWIGGY FOOD ORDER (${monthLabel})`,
+        balanceAfter: runningBalance,
+      });
+
+      runningBalance = Math.max(0, runningBalance - emiAmt);
+      mockTxns.push({
+        txnDate: makeIso(10, 11),
+        amount: emiAmt,
+        txnType: 'DEBIT',
+        narration: `HDFC FINANCE EMI (${monthLabel})`,
+        balanceAfter: runningBalance,
+      });
+
+      runningBalance = Math.max(0, runningBalance - sipAmt);
+      mockTxns.push({
+        txnDate: makeIso(15, 12),
+        amount: sipAmt,
+        txnType: 'DEBIT',
+        narration: `MUTUAL FUND SIP GROWW (${monthLabel})`,
+        balanceAfter: runningBalance,
+      });
+    }
+
+    // 5. Ingest and Categorize
     const ingested = await this.ingestTransactions({ userId, transactions: mockTxns });
 
     return {
