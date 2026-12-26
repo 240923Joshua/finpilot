@@ -1,22 +1,15 @@
 "use client";
 
 import React, { useState } from 'react';
-import { 
-  UserCheck, 
-  FileText, 
-  UploadCloud, 
-  CheckCircle2, 
-  AlertCircle, 
-  ShieldCheck, 
-  Building2, 
+import {
+  UploadCloud,
+  CheckCircle2,
   ArrowLeft,
-  Sparkles,
   Lock
 } from 'lucide-react';
 import Link from 'next/link';
 
 export default function KycPage() {
-  // Form State
   const [fullName, setFullName] = useState('Ravi Kumar');
   const [dob, setDob] = useState('1995-06-15');
   const [gender, setGender] = useState('Male');
@@ -24,26 +17,22 @@ export default function KycPage() {
   const [monthlyIncome, setMonthlyIncome] = useState(25000);
   const [address, setAddress] = useState('12, Anna Salai, T. Nagar, Chennai, Tamil Nadu');
   const [pincode, setPincode] = useState('600017');
-  
-  // Bank Account State
+
   const [bankName, setBankName] = useState('State Bank of India');
   const [accountNumber, setAccountNumber] = useState('30981234567');
   const [ifsc, setIfsc] = useState('SBIN0001234');
 
-  // File State
   const [aadhaarFile, setAadhaarFile] = useState<string | null>(null);
   const [panFile, setPanFile] = useState<string | null>(null);
   const [statementFile, setStatementFile] = useState<string | null>(null);
   const [pdfPassword, setPdfPassword] = useState('');
 
-  // Status
   const [uploading, setUploading] = useState(false);
   const [ocrStatus, setOcrStatus] = useState<string | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
   const [userId, setUserId] = useState('U-892401');
 
-  // Load User Profile from SQLite Database on Mount
   React.useEffect(() => {
     const storedId = localStorage.getItem('finpilot_userId') || 'U-892401';
     setUserId(storedId);
@@ -86,13 +75,13 @@ export default function KycPage() {
       if (type === 'Bank Statement') {
         setStatementFile(file.name);
         if (data.extractedTransactionsCount > 0) {
-          setOcrStatus(`OCR Verified: Successfully extracted and ingested ${data.extractedTransactionsCount} transactions from ${file.name} into SQLite!`);
+          setOcrStatus(`Extracted ${data.extractedTransactionsCount} transactions from ${file.name}.`);
           setUploading(false);
           return;
         }
       }
 
-      setOcrStatus(`OCR Verified: Successfully stored ${type} (${file.name}) to SQLite database.`);
+      setOcrStatus(`Stored ${type} (${file.name}).`);
     } catch (e: any) {
       console.warn('Document upload fallback:', e);
       if (type === 'Aadhaar') setAadhaarFile(file.name);
@@ -107,7 +96,7 @@ export default function KycPage() {
   const handleSaveProfile = async (e: React.FormEvent) => {
     e.preventDefault();
     try {
-      const res = await fetch('http://localhost:4000/api/v1/users/profile', {
+      await fetch('http://localhost:4000/api/v1/users/profile', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -124,7 +113,6 @@ export default function KycPage() {
           ifscCode: ifsc
         })
       });
-      const data = await res.json();
       localStorage.setItem('finpilot_monthlyIncome', String(monthlyIncome));
       localStorage.setItem('finpilot_user', JSON.stringify({ fullName, occupation, declaredIncome: monthlyIncome }));
     } catch (e) {
@@ -135,74 +123,60 @@ export default function KycPage() {
     setTimeout(() => setSavedSuccess(false), 4000);
   };
 
+  const inputClass =
+    "w-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3.5 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]";
+  const labelClass =
+    "block text-[11px] uppercase tracking-wider text-[var(--text-secondary)] mb-1.5 font-semibold";
+
   return (
-    <div className="min-h-screen bg-[#f4f5f7] text-slate-800 font-sans">
-      {/* Header Bar */}
-      <header className="border-b border-slate-200 bg-white/90 backdrop-blur sticky top-0 z-50 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <Link href="/" className="p-2 rounded-lg bg-slate-100 border border-slate-200 hover:bg-slate-200 transition text-slate-700">
-              <ArrowLeft className="w-5 h-5" />
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Editorial Masthead */}
+      <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)]">
+        <div className="max-w-6xl mx-auto px-6 h-16 flex items-center justify-between">
+          <div className="flex items-center gap-4">
+            <Link
+              href="/"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 border border-[var(--border-hairline)] rounded-[var(--radius-sm)] text-xs font-semibold text-[var(--text-primary)] hover:bg-[var(--bg-subtle)] transition"
+            >
+              <ArrowLeft className="w-3.5 h-3.5" />
+              Dashboard
             </Link>
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-md shadow-blue-500/20">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">
-                FinPilot KYC & Document Center
-              </h1>
-              <p className="text-xs text-slate-500">Profile Details & Verification Uploads</p>
-            </div>
+            <span className="h-4 w-px bg-[var(--border-hairline)]" />
+            <h1 className="font-display text-xl font-semibold text-[var(--text-primary)]">
+              FinPilot KYC & Document Center
+            </h1>
           </div>
+          <span className="font-mono-num text-[11px] text-[var(--text-muted)] uppercase tracking-wider">
+            ID {userId}
+          </span>
         </div>
       </header>
 
-      {/* Main Content */}
-      <main className="max-w-6xl mx-auto px-6 py-8">
-        <form onSubmit={handleSaveProfile} className="space-y-8">
-          
-          {/* Section 1: Personal & Demographic Details */}
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-6">
-            <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
-              <div className="p-2.5 rounded-lg bg-blue-50 text-blue-600">
-                <UserCheck className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900">1. Personal & Occupation Details</h3>
-                <p className="text-xs text-slate-500">Provide basic demographic and household income info</p>
-              </div>
+      <main className="max-w-6xl mx-auto px-6 py-10">
+        <form onSubmit={handleSaveProfile} className="divide-y divide-[var(--border-hairline)] border-t border-b border-[var(--border-hairline)]">
+
+          {/* Personal & Occupation Details */}
+          <section className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-4">
+              <h2 className="font-display text-2xl font-normal text-[var(--text-primary)]">
+                Personal & Occupation
+              </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-3 gap-5">
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Full Name (As per Aadhaar)</label>
-                <input
-                  type="text"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Full Name (Aadhaar)</label>
+                <input type="text" value={fullName} onChange={(e) => setFullName(e.target.value)} className={inputClass} required />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Date of Birth</label>
-                <input
-                  type="date"
-                  value={dob}
-                  onChange={(e) => setDob(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Date of Birth</label>
+                <input type="date" value={dob} onChange={(e) => setDob(e.target.value)} className={inputClass} required />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Gender</label>
-                <select
-                  value={gender}
-                  onChange={(e) => setGender(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                >
+                <label className={labelClass}>Gender</label>
+                <select value={gender} onChange={(e) => setGender(e.target.value)} className={inputClass}>
                   <option value="Male">Male</option>
                   <option value="Female">Female</option>
                   <option value="Other">Other</option>
@@ -210,211 +184,154 @@ export default function KycPage() {
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Occupation / Employment</label>
-                <input
-                  type="text"
-                  value={occupation}
-                  onChange={(e) => setOccupation(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Occupation</label>
+                <input type="text" value={occupation} onChange={(e) => setOccupation(e.target.value)} className={inputClass} required />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Declared Monthly Income (₹)</label>
-                <input
-                  type="number"
-                  value={monthlyIncome}
-                  onChange={(e) => setMonthlyIncome(Number(e.target.value))}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Declared Monthly Income (₹)</label>
+                <input type="number" value={monthlyIncome} onChange={(e) => setMonthlyIncome(Number(e.target.value))} className={`${inputClass} font-mono-num`} required />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Pincode</label>
-                <input
-                  type="text"
-                  value={pincode}
-                  onChange={(e) => setPincode(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Pincode</label>
+                <input type="text" value={pincode} onChange={(e) => setPincode(e.target.value)} className={`${inputClass} font-mono-num`} required />
               </div>
 
               <div className="md:col-span-3">
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Full Residential Address</label>
-                <input
-                  type="text"
-                  value={address}
-                  onChange={(e) => setAddress(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Residential Address</label>
+                <input type="text" value={address} onChange={(e) => setAddress(e.target.value)} className={inputClass} required />
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Section 2: Bank Account Information */}
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-6">
-            <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
-              <div className="p-2.5 rounded-lg bg-emerald-50 text-emerald-600">
-                <Building2 className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900">2. Primary Bank Account Details</h3>
-                <p className="text-xs text-slate-500">Bank account where loan funds will be disbursed</p>
-              </div>
+          {/* Primary Bank Account */}
+          <section className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-4">
+              <h2 className="font-display text-2xl font-normal text-[var(--text-primary)]">
+                Primary Bank Account
+              </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+            <div className="lg:col-span-8 grid grid-cols-1 md:grid-cols-3 gap-5">
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Bank Name</label>
-                <input
-                  type="text"
-                  value={bankName}
-                  onChange={(e) => setBankName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Bank Name</label>
+                <input type="text" value={bankName} onChange={(e) => setBankName(e.target.value)} className={inputClass} required />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">Account Number</label>
-                <input
-                  type="text"
-                  value={accountNumber}
-                  onChange={(e) => setAccountNumber(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>Account Number</label>
+                <input type="text" value={accountNumber} onChange={(e) => setAccountNumber(e.target.value)} className={`${inputClass} font-mono-num`} required />
               </div>
 
               <div>
-                <label className="block text-xs text-slate-600 mb-1 font-semibold">IFSC Code</label>
-                <input
-                  type="text"
-                  value={ifsc}
-                  onChange={(e) => setIfsc(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                  required
-                />
+                <label className={labelClass}>IFSC Code</label>
+                <input type="text" value={ifsc} onChange={(e) => setIfsc(e.target.value)} className={`${inputClass} font-mono-num`} required />
               </div>
             </div>
-          </div>
+          </section>
 
-          {/* Section 3: Document Uploads & OCR */}
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-6">
-            <div className="flex items-center gap-3 pb-4 border-b border-slate-200">
-              <div className="p-2.5 rounded-lg bg-blue-50 text-blue-600">
-                <FileText className="w-5 h-5" />
-              </div>
-              <div>
-                <h3 className="font-bold text-slate-900">3. Document Upload & OCR Verification</h3>
-                <p className="text-xs text-slate-500">Upload identity & bank proof for automated OCR verification</p>
-              </div>
+          {/* Document Uploads */}
+          <section className="py-8 grid grid-cols-1 lg:grid-cols-12 gap-8">
+            <div className="lg:col-span-4">
+              <h2 className="font-display text-2xl font-normal text-[var(--text-primary)]">
+                Verification Documents
+              </h2>
             </div>
 
-            <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-              
-              {/* Aadhaar Upload Card */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">Aadhaar Card (PDF/Image)</span>
-                  {aadhaarFile && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+            <div className="lg:col-span-8 space-y-5">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+                <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">Aadhaar Card</span>
+                    {aadhaarFile && <CheckCircle2 className="w-4 h-4 text-[var(--status-positive)]" />}
+                  </div>
+                  <label className="border border-dashed border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-4 text-center hover:border-[var(--border-strong)] transition cursor-pointer bg-[var(--bg-canvas)] block">
+                    <UploadCloud className="w-5 h-5 text-[var(--text-muted)] mx-auto mb-1.5" />
+                    <span className="text-xs text-[var(--text-secondary)] block">Upload PDF / Image</span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      onChange={(e) => e.target.files?.[0] && handleFileUpload('Aadhaar', e.target.files[0])}
+                    />
+                  </label>
+                  {aadhaarFile && <div className="text-xs font-mono-num text-[var(--status-positive)] truncate">{aadhaarFile}</div>}
                 </div>
-                <label className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:border-blue-500 transition cursor-pointer bg-white block">
-                  <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <span className="text-xs text-slate-600 block">Click to upload Aadhaar</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept=".pdf,.png,.jpg,.jpeg"
-                    onChange={(e) => e.target.files?.[0] && handleFileUpload('Aadhaar', e.target.files[0])}
-                  />
-                </label>
-                {aadhaarFile && <div className="text-xs text-emerald-600 font-semibold truncate">✔ {aadhaarFile}</div>}
-              </div>
 
-              {/* PAN Upload Card */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">PAN Card</span>
-                  {panFile && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">PAN Card</span>
+                    {panFile && <CheckCircle2 className="w-4 h-4 text-[var(--status-positive)]" />}
+                  </div>
+                  <label className="border border-dashed border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-4 text-center hover:border-[var(--border-strong)] transition cursor-pointer bg-[var(--bg-canvas)] block">
+                    <UploadCloud className="w-5 h-5 text-[var(--text-muted)] mx-auto mb-1.5" />
+                    <span className="text-xs text-[var(--text-secondary)] block">Upload PDF / Image</span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.png,.jpg,.jpeg"
+                      onChange={(e) => e.target.files?.[0] && handleFileUpload('PAN', e.target.files[0])}
+                    />
+                  </label>
+                  {panFile && <div className="text-xs font-mono-num text-[var(--status-positive)] truncate">{panFile}</div>}
                 </div>
-                <label className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:border-blue-500 transition cursor-pointer bg-white block">
-                  <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <span className="text-xs text-slate-600 block">Click to upload PAN</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept=".pdf,.png,.jpg,.jpeg"
-                    onChange={(e) => e.target.files?.[0] && handleFileUpload('PAN', e.target.files[0])}
-                  />
-                </label>
-                {panFile && <div className="text-xs text-emerald-600 font-semibold truncate">✔ {panFile}</div>}
-              </div>
 
-              {/* Bank Statement Upload Card */}
-              <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-                <div className="flex items-center justify-between">
-                  <span className="text-xs font-bold text-slate-700">Bank Statement (PDF / CSV / TXT)</span>
-                  {statementFile && <CheckCircle2 className="w-4 h-4 text-emerald-600" />}
+                <div className="p-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] space-y-3">
+                  <div className="flex items-center justify-between">
+                    <span className="text-xs font-semibold text-[var(--text-primary)]">Bank Statement</span>
+                    {statementFile && <CheckCircle2 className="w-4 h-4 text-[var(--status-positive)]" />}
+                  </div>
+                  <label className="border border-dashed border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-4 text-center hover:border-[var(--border-strong)] transition cursor-pointer bg-[var(--bg-canvas)] block">
+                    <UploadCloud className="w-5 h-5 text-[var(--text-muted)] mx-auto mb-1.5" />
+                    <span className="text-xs text-[var(--text-secondary)] block">Upload PDF / CSV / TXT</span>
+                    <input
+                      type="file"
+                      className="hidden"
+                      accept=".pdf,.csv,.txt"
+                      onChange={(e) => e.target.files?.[0] && handleFileUpload('Bank Statement', e.target.files[0])}
+                    />
+                  </label>
+                  <input
+                    type="password"
+                    placeholder="PDF Password"
+                    value={pdfPassword}
+                    onChange={(e) => setPdfPassword(e.target.value)}
+                    className="w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3 py-1.5 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+                  />
+                  {statementFile && <div className="text-xs font-mono-num text-[var(--status-positive)] truncate">{statementFile}</div>}
                 </div>
-                <label className="border-2 border-dashed border-slate-300 rounded-xl p-4 text-center hover:border-blue-500 transition cursor-pointer bg-white block">
-                  <UploadCloud className="w-8 h-8 text-slate-400 mx-auto mb-2" />
-                  <span className="text-xs text-slate-600 block">Click to upload Bank Statement</span>
-                  <input
-                    type="file"
-                    className="hidden"
-                    accept=".pdf,.csv,.txt"
-                    onChange={(e) => e.target.files?.[0] && handleFileUpload('Bank Statement', e.target.files[0])}
-                  />
-                </label>
-                <input
-                  type="password"
-                  placeholder="PDF Password (If protected)"
-                  value={pdfPassword}
-                  onChange={(e) => setPdfPassword(e.target.value)}
-                  className="w-full bg-white border border-slate-300 rounded-lg px-3 py-1.5 text-xs text-slate-800 focus:outline-none focus:border-blue-600"
-                />
-                {statementFile && <div className="text-xs text-emerald-600 font-semibold truncate">✔ {statementFile}</div>}
               </div>
 
+              {ocrStatus && (
+                <div className="p-3 border-l-2 border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-xs text-[var(--accent-primary)] font-semibold">
+                  {uploading ? 'Processing: ' : ''}{ocrStatus}
+                </div>
+              )}
             </div>
-
-            {/* OCR Live Status Bar */}
-            {ocrStatus && (
-              <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs text-blue-700 font-semibold flex items-center gap-2">
-                <Sparkles className="w-4 h-4 text-blue-600 animate-pulse" />
-                <span>{ocrStatus}</span>
-              </div>
-            )}
-          </div>
+          </section>
 
           {/* Submit Action Bar */}
-          <div className="flex items-center justify-between pt-4">
-            <div className="flex items-center gap-2 text-xs text-slate-500">
-              <Lock className="w-4 h-4 text-emerald-600" />
-              <span>Encrypted with AES-256 (DPDP Act Compliant)</span>
+          <div className="py-6 flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
+            <div className="flex items-center gap-2 text-xs text-[var(--text-muted)]">
+              <Lock className="w-3.5 h-3.5" />
+              <span>AES-256</span>
             </div>
 
             <button
               type="submit"
-              className="py-3 px-8 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition shadow-md shadow-blue-500/20 flex items-center gap-2"
+              className="py-2.5 px-6 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white font-semibold text-sm transition"
             >
-              <UserCheck className="w-4 h-4" />
               Save & Update Profile Details
             </button>
           </div>
 
           {savedSuccess && (
-            <div className="p-4 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-5 h-5 shrink-0 text-emerald-600" />
-              <span>KYC Profile & Verification Details updated successfully in PostgreSQL!</span>
+            <div className="p-3 border-l-2 border-[var(--status-positive)] bg-[var(--status-positive-soft)] text-[var(--status-positive)] text-xs font-semibold flex items-center gap-2">
+              <CheckCircle2 className="w-4 h-4 shrink-0" />
+              <span>Profile updated.</span>
             </div>
           )}
-
         </form>
       </main>
     </div>

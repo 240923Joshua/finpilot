@@ -1,2 +1,4 @@
+Set fso = CreateObject("Scripting.FileSystemObject")
 Set WshShell = CreateObject("WScript.Shell")
-WshShell.Run "c:\FinPilot\run.bat", 0, False
+rootDir = fso.GetParentFolderName(WScript.ScriptFullName)
+WshShell.Run """" & rootDir & "\start_finpilot.bat""", 0, False

@@ -44,6 +44,8 @@ import {
   Tooltip,
   AreaChart,
   Area,
+  BarChart,
+  Bar,
   XAxis,
   YAxis,
   CartesianGrid
@@ -111,14 +113,26 @@ function predictNecessity(name: string, userScore: number): { aiScore: number; i
 }
 
 // Dynamic Cashflow Calculator from actual database & statement transactions
-function computeCashflowTimeSeries(txns: any[], declaredIncome: number) {
+function computeCashflowTimeSeries(txns: any[], declaredIncome: number, currentMonthlyExpense?: number) {
   if (!txns || txns.length === 0) {
     const inc = declaredIncome || 35000;
-    return [
-      { month: 'Month 1', income: inc, expense: 22000, balance: 13000 },
-      { month: 'Month 2', income: inc, expense: 24500, balance: 23500 },
-      { month: 'Month 3', income: inc, expense: 21000, balance: 37500 },
-    ];
+    const baseExp = currentMonthlyExpense ?? 24500;
+    const factors = [0.92, 1.04, 0.96, 1.08, 0.98, 1.0];
+    const now = new Date();
+    let running = 0;
+
+    return factors.map((factor, idx) => {
+      const d = new Date(now.getFullYear(), now.getMonth() - (factors.length - 1 - idx), 1);
+      const month = d.toLocaleDateString('en-US', { month: 'short', year: '2-digit' });
+      const expense = Math.round(baseExp * factor);
+      running = Math.max(0, running + (inc - expense));
+      return {
+        month,
+        income: inc,
+        expense,
+        balance: running,
+      };
+    });
   }
 
   const monthMap = new Map<string, { income: number; expense: number; closingBalance: number | null; minTime: number }>();
@@ -177,11 +191,15 @@ export default function Dashboard() {
   
   // Real Transactions & Dynamic Cashflow Trajectory
   const [allTransactions, setAllTransactions] = useState<any[]>([]);
-  const [cashflowTimeSeries, setCashflowTimeSeries] = useState<any[]>([
-    { month: 'Jan', income: 35000, expense: 22000, balance: 13000 },
-    { month: 'Feb', income: 35000, expense: 24500, balance: 23500 },
-    { month: 'Mar', income: 38000, expense: 21000, balance: 40500 },
-  ]);
+  const [cashflowTimeSeries, setCashflowTimeSeries] = useState<any[]>([]);
+  const [activePieIndex, setActivePieIndex] = useState<number | null>(null);
+  const [cashflowChartType, setCashflowChartType] = useState<'area' | 'bar'>('area');
+  const [cashflowRange, setCashflowRange] = useState<'3m' | '6m' | 'all'>('all');
+  const [visibleSeries, setVisibleSeries] = useState({
+    balance: true,
+    income: true,
+    expense: true,
+  });
   const [uploadingDoc, setUploadingDoc] = useState(false);
   const [uploadDocMsg, setUploadDocMsg] = useState<string | null>(null);
   const [activeStatementName, setActiveStatementName] = useState<string | null>(null);
@@ -892,84 +910,56 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
       const current = aggregated.get(item.name) || 0;
       aggregated.set(item.name, current + item.amount);
     });
+    const total = Array.from(aggregated.values()).reduce((s, v) => s + v, 0) || 1;
     return Array.from(aggregated.entries()).map(([name, value], idx) => ({
       name,
       value,
-      color: ['#10b981', '#0ea5e9', '#f59e0b', '#ec4899', '#8b5cf6', '#06b6d4', '#f43f5e', '#64748b'][idx % 8]
+      percent: Math.round((value / total) * 100),
+      color: ['#0f4c3a', '#141815', '#b45309', '#57534e', '#15803d', '#b91c1c', '#78716c', '#a16207'][idx % 8]
     }));
   }, [expenseList]);
 
+  // Dynamic cashflow series that reacts to live expense/income edits and timeframe filter
+  const displayCashflowSeries = React.useMemo(() => {
+    const base =
+      allTransactions.length > 0 && cashflowTimeSeries.length > 0
+        ? cashflowTimeSeries
+        : computeCashflowTimeSeries([], userProfile.declaredIncome, totalExpenses);
+
+    if (cashflowRange === '3m' && base.length > 3) {
+      return base.slice(-3);
+    }
+    if (cashflowRange === '6m' && base.length > 6) {
+      return base.slice(-6);
+    }
+    return base;
+  }, [allTransactions.length, cashflowTimeSeries, userProfile.declaredIncome, totalExpenses, cashflowRange]);
+
+  const formatCompactInr = (val: number) => {
+    if (Math.abs(val) >= 100000) return `₹${(val / 100000).toFixed(1)}L`;
+    if (Math.abs(val) >= 1000) return `₹${(val / 1000).toFixed(0)}k`;
+    return `₹${val}`;
+  };
+
+  const activePieSlice = activePieIndex !== null ? pieChartData[activePieIndex] : null;
+
   return (
-    <div className="min-h-screen bg-[#f4f5f7] text-slate-800 font-sans">
-      {/* Top Navbar */}
-      <header className="border-b border-slate-200 bg-white/90 backdrop-blur sticky top-0 z-50 shadow-sm">
-        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between">
-          <div className="flex items-center gap-3">
-            <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white font-bold shadow-md shadow-blue-500/20">
-              <ShieldCheck className="w-6 h-6" />
-            </div>
-            <div>
-              <h1 className="text-xl font-bold text-slate-900">
-                FinPilot
-              </h1>
-              <p className="text-xs text-slate-500">Digital Lending & Alternative Credit Assessment</p>
-            </div>
-          </div>
-
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)]">
+      {/* Editorial Masthead */}
+      <header className="border-b border-[var(--border-hairline)] bg-[var(--bg-surface)] sticky top-0 z-50">
+        <div className="max-w-7xl mx-auto px-6 h-16 flex items-center justify-between gap-4">
           <div className="flex items-center gap-4">
-            <button
-              onClick={handleDownloadReport}
-              className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-slate-700 transition flex items-center gap-1.5 shadow-sm"
-              title="Download Full Official PDF Credit & Underwriting Dossier with Vector Graph"
-            >
-              <Download className="w-4 h-4 text-rose-600" />
-              Download Audit Report (PDF)
-            </button>
-
-            <Link
-              href="/kyc"
-              className="px-3.5 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-xs font-semibold text-blue-600 transition flex items-center gap-1.5 shadow-sm"
-            >
-              <UserCheck className="w-4 h-4" />
-              Upload Details & KYC
-            </Link>
-
-            {isLoggedIn ? (
-              <div className="flex items-center gap-2">
-                <div className={`px-3 py-1.5 rounded-lg text-xs font-bold border flex items-center gap-1.5 ${
-                  userRole === 'OFFICER' 
-                    ? 'bg-purple-50 text-purple-700 border-purple-200' 
-                    : 'bg-blue-50 text-blue-700 border-blue-200'
-                }`}>
-                  {userRole === 'OFFICER' ? <Building2 className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
-                  <span>{userProfile.fullName} ({userRole === 'OFFICER' ? 'Loan Officer' : 'Client'})</span>
-                </div>
-                <button
-                  onClick={handleSignOut}
-                  className="px-3 py-1.5 rounded-lg border border-slate-300 bg-white hover:bg-rose-50 hover:text-rose-600 hover:border-rose-300 text-xs font-semibold text-slate-700 transition flex items-center gap-1 shadow-sm"
-                  title="Sign Out"
-                >
-                  <LogOut className="w-3.5 h-3.5" />
-                  Sign Out
-                </button>
-              </div>
-            ) : (
-              <Link
-                href="/login"
-                className="px-3.5 py-1.5 rounded-lg bg-blue-600 hover:bg-blue-700 text-xs font-semibold text-white transition flex items-center gap-1.5 shadow-sm"
-              >
-                <LogIn className="w-4 h-4" />
-                Sign In / Register
-              </Link>
-            )}
-
-            <div className="flex bg-slate-100 border border-slate-200 rounded-lg p-1">
+            <h1 className="font-display text-2xl font-semibold tracking-tight text-[var(--text-primary)]">
+              FinPilot
+            </h1>
+            <span className="hidden md:inline-block h-4 w-px bg-[var(--border-hairline)]" />
+            <nav className="hidden sm:flex items-center border border-[var(--border-hairline)] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] p-0.5">
               <button
                 onClick={() => setActiveTab('applicant')}
-                className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  activeTab === 'applicant' 
-                    ? 'bg-blue-600 text-white shadow-sm' 
-                    : 'text-slate-600 hover:text-slate-900'
+                className={`px-3.5 py-1.5 rounded-[var(--radius-sm)] text-xs font-semibold transition ${
+                  activeTab === 'applicant'
+                    ? 'bg-[var(--bg-ink)] text-[var(--text-on-ink)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Financial Analytics & Credit
@@ -979,15 +969,59 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                   setActiveTab('officer');
                   fetchOfficerQueue();
                 }}
-                className={`px-4 py-1.5 rounded-md text-xs font-semibold transition-all ${
-                  activeTab === 'officer' 
-                    ? 'bg-blue-600 text-white shadow-sm' 
-                    : 'text-slate-600 hover:text-slate-900'
+                className={`px-3.5 py-1.5 rounded-[var(--radius-sm)] text-xs font-semibold transition ${
+                  activeTab === 'officer'
+                    ? 'bg-[var(--bg-ink)] text-[var(--text-on-ink)]'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 Officer Portal Queue
               </button>
-            </div>
+            </nav>
+          </div>
+
+          <div className="flex items-center gap-2.5 flex-wrap">
+            <button
+              onClick={handleDownloadReport}
+              className="px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)] transition flex items-center gap-1.5"
+              title="Download Official Credit & Underwriting Dossier (PDF)"
+            >
+              <Download className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              Download Audit Report (PDF)
+            </button>
+
+            <Link
+              href="/kyc"
+              className="px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-xs font-semibold text-[var(--text-primary)] transition flex items-center gap-1.5"
+            >
+              <UserCheck className="w-3.5 h-3.5 text-[var(--accent-primary)]" />
+              Upload Details & KYC
+            </Link>
+
+            {isLoggedIn ? (
+              <div className="flex items-center gap-2">
+                <div className="px-3 py-1.5 rounded-[var(--radius-sm)] text-xs font-semibold border border-[var(--border-hairline)] bg-[var(--bg-subtle)] text-[var(--text-primary)] flex items-center gap-1.5">
+                  {userRole === 'OFFICER' ? <Building2 className="w-3.5 h-3.5" /> : <UserCheck className="w-3.5 h-3.5" />}
+                  <span>{userProfile.fullName} ({userRole === 'OFFICER' ? 'Loan Officer' : 'Client'})</span>
+                </div>
+                <button
+                  onClick={handleSignOut}
+                  className="px-3 py-1.5 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--status-danger-soft)] hover:text-[var(--status-danger)] text-xs font-semibold text-[var(--text-secondary)] transition flex items-center gap-1"
+                  title="Sign Out"
+                >
+                  <LogOut className="w-3.5 h-3.5" />
+                  Sign Out
+                </button>
+              </div>
+            ) : (
+              <Link
+                href="/login"
+                className="px-3.5 py-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-xs font-semibold text-white transition flex items-center gap-1.5"
+              >
+                <LogIn className="w-3.5 h-3.5" />
+                Sign In / Register
+              </Link>
+            )}
           </div>
         </div>
       </header>
@@ -996,257 +1030,268 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
       <main className="max-w-7xl mx-auto px-6 py-8">
         {activeTab === 'applicant' ? (
           <div className="space-y-8">
-            
-            {/* Top KPI Metrics Banner */}
-            <div className="grid grid-cols-1 md:grid-cols-4 gap-4">
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Declared Salary / Income</div>
-                  <div className="text-2xl font-bold text-blue-600 mt-1">
-                    ₹{userProfile.declaredIncome ? userProfile.declaredIncome.toLocaleString('en-IN') : '35,000'}
-                  </div>
-                  <div className="text-[11px] text-slate-500 flex items-center gap-1 mt-1 font-semibold">
-                    {userProfile.fullName} ({userProfile.occupation})
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
-                  <Wallet className="w-6 h-6" />
-                </div>
-              </div>
 
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Monthly Expenses</div>
-                  <div className="text-2xl font-bold text-slate-900 mt-1">₹{totalExpenses.toLocaleString('en-IN')}</div>
-                  <div className="text-[11px] text-amber-600 flex items-center gap-1 mt-1 font-semibold">
-                    <ArrowDownRight className="w-3.5 h-3.5" /> {Math.round((totalExpenses / Math.max(1, userProfile.declaredIncome)) * 100)}% of Total Income
-                  </div>
+            {/* Top Asymmetric Ledger Strip */}
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] border-t-2 border-t-[var(--border-strong)] rounded-[var(--radius-sm)] grid grid-cols-1 lg:grid-cols-12 divide-y lg:divide-y-0 lg:divide-x divide-[var(--border-hairline)]">
+              {/* Primary Score Focal Column */}
+              <div className="lg:col-span-4 p-6 flex flex-col justify-between gap-4">
+                <div className="flex items-center justify-between">
+                  <span className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-secondary)]">
+                    PyTorch Credit Score
+                  </span>
+                  <span className="px-2 py-0.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] font-mono-num text-[11px] font-semibold">
+                    Band {riskBand || 'A'}
+                  </span>
                 </div>
-                <div className="p-3 rounded-xl bg-amber-50 text-amber-600 border border-amber-100">
-                  <PieIcon className="w-6 h-6" />
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-semibold uppercase tracking-wider">Net Monthly Surplus</div>
-                  <div className="text-2xl font-bold text-emerald-600 mt-1">
-                    ₹{netSurplus.toLocaleString('en-IN')}
-                  </div>
-                  <div className="text-[11px] text-emerald-600 flex items-center gap-1 mt-1 font-semibold">
-                    <ArrowUpRight className="w-3.5 h-3.5" /> {Math.round((netSurplus / Math.max(1, userProfile.declaredIncome)) * 100)}% Savings Rate
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-emerald-50 text-emerald-600 border border-emerald-100">
-                  <Wallet className="w-6 h-6" />
-                </div>
-              </div>
-
-              <div className="p-5 rounded-2xl bg-white border border-slate-200 shadow-sm flex items-center justify-between">
-                <div>
-                  <div className="text-xs text-slate-500 font-semibold uppercase tracking-wider">PyTorch Credit Score</div>
-                  <div className="text-2xl font-bold text-blue-600 mt-1">
+                <div className="flex items-baseline gap-3">
+                  <span className="font-display text-5xl font-semibold tracking-tight text-[var(--text-primary)] font-mono-num">
                     {evaluating ? '...' : (creditScore || 742)}
-                  </div>
-                  <div className="text-[11px] text-emerald-600 flex items-center gap-1 mt-1 font-semibold">
-                    Risk Band {riskBand || 'A'} ({(Number(pdScore || 0.0425) * 100).toFixed(1)}% PD)
-                  </div>
-                </div>
-                <div className="p-3 rounded-xl bg-blue-50 text-blue-600 border border-blue-100">
-                  <BrainCircuit className="w-6 h-6" />
+                  </span>
+                  <span className="text-xs font-mono-num text-[var(--text-muted)]">
+                    / 880 · {(Number(pdScore || 0.0425) * 100).toFixed(1)}% PD
+                  </span>
                 </div>
               </div>
-            </div>
 
-            {/* AI Expense Optimizer & Score Booster Recommendations */}
-            <div className="p-6 rounded-2xl bg-gradient-to-br from-slate-900 via-slate-800 to-blue-950 text-white shadow-xl space-y-6">
-              <div className="flex items-center justify-between border-b border-slate-700/60 pb-4">
-                <div className="flex items-center gap-3">
-                  <div className="w-10 h-10 rounded-xl bg-blue-600 flex items-center justify-center text-white shadow-lg shadow-blue-500/30">
-                    <Sparkles className="w-5 h-5" />
+              {/* Secondary Cashflow Ledger Columns */}
+              <div className="lg:col-span-8 grid grid-cols-1 sm:grid-cols-3 divide-y sm:divide-y-0 sm:divide-x divide-[var(--border-hairline)]">
+                <div className="p-6 flex flex-col justify-between gap-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-secondary)]">
+                    Declared Salary / Income
                   </div>
                   <div>
-                    <h3 className="font-bold text-white text-base">FinPilot AI Savings & Credit Score Booster</h3>
-                    <p className="text-xs text-slate-300">Automated financial advice to optimize cashflows, eliminate unnecessary spend, and maximize credit score.</p>
-                  </div>
-                </div>
-                <div className="px-3 py-1 rounded-full bg-blue-500/20 border border-blue-400/30 text-blue-300 text-xs font-mono font-bold">
-                  PyTorch Live Optimizer
-                </div>
-              </div>
-
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
-                {/* Recommendation Card 1: Cut Discretionary Spend */}
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="flex items-center gap-2 text-rose-400 font-bold text-xs uppercase tracking-wider">
-                    <Scissors className="w-4 h-4" /> Cut Unnecessary Spend
-                  </div>
-                  {discretionaryItems.length > 0 ? (
-                    <>
-                      <p className="text-xs text-slate-200">
-                        You are spending <span className="font-bold text-rose-300">₹{discretionaryTotal.toLocaleString('en-IN')}/mo</span> on discretionary items ({discretionaryItems.map(i => i.name).slice(0, 2).join(', ')}).
-                      </p>
-                      <div className="text-xs font-semibold text-emerald-400 flex items-center gap-1 pt-1">
-                        <Zap className="w-3.5 h-3.5" /> Cutting these will boost score by +{Math.min(95, Math.max(15, Math.round(discretionaryTotal / 90)))} pts!
-                      </div>
-                    </>
-                  ) : (
-                    <p className="text-xs text-emerald-300">
-                      Great job! Your discretionary spend is minimal and non-essential expenses are fully controlled.
-                    </p>
-                  )}
-                </div>
-
-                {/* Recommendation Card 2: Cash Surplus Ratio */}
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="flex items-center gap-2 text-emerald-400 font-bold text-xs uppercase tracking-wider">
-                    <Wallet className="w-4 h-4" /> Maintain 25%+ Cash Surplus
-                  </div>
-                  <p className="text-xs text-slate-200">
-                    Current Net Surplus is <span className="font-bold text-emerald-300">₹{netSurplus.toLocaleString('en-IN')}/mo</span> ({Math.round((netSurplus / Math.max(1, userProfile.declaredIncome)) * 100)}% of income).
-                  </p>
-                  <div className="text-xs font-semibold text-blue-300 flex items-center gap-1 pt-1">
-                    <CheckCircle2 className="w-3.5 h-3.5" /> High surplus ensures Risk Band A eligibility.
+                    <div className="text-2xl font-bold font-mono-num text-[var(--text-primary)]">
+                      ₹{userProfile.declaredIncome ? userProfile.declaredIncome.toLocaleString('en-IN') : '35,000'}
+                    </div>
+                    <div className="text-xs text-[var(--text-muted)] mt-1 truncate">
+                      {userProfile.fullName} · {userProfile.occupation}
+                    </div>
                   </div>
                 </div>
 
-                {/* Recommendation Card 3: Debt-to-Income Shield */}
-                <div className="p-4 rounded-xl bg-white/5 border border-white/10 space-y-2">
-                  <div className="flex items-center gap-2 text-amber-400 font-bold text-xs uppercase tracking-wider">
-                    <CreditCard className="w-4 h-4" /> Control EMI Debt Ratio
+                <div className="p-6 flex flex-col justify-between gap-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-secondary)]">
+                    Monthly Expenses
                   </div>
-                  <p className="text-xs text-slate-200">
-                    Existing EMI payments total <span className="font-bold text-amber-300">₹{emiSpend.toLocaleString('en-IN')}/mo</span> ({Math.round((emiSpend / Math.max(1, userProfile.declaredIncome)) * 100)}% of salary).
-                  </p>
-                  <div className="text-xs font-semibold text-slate-300 flex items-center gap-1 pt-1">
-                    <ShieldCheck className="w-3.5 h-3.5 text-blue-400" /> Keep total EMI under 30% for instant loan approvals.
+                  <div>
+                    <div className="text-2xl font-bold font-mono-num text-[var(--text-primary)]">
+                      ₹{totalExpenses.toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-xs font-mono-num text-[var(--accent-warm)] mt-1 flex items-center gap-1">
+                      <ArrowDownRight className="w-3.5 h-3.5" />
+                      {Math.round((totalExpenses / Math.max(1, userProfile.declaredIncome)) * 100)}% of income
+                    </div>
+                  </div>
+                </div>
+
+                <div className="p-6 flex flex-col justify-between gap-3">
+                  <div className="text-[11px] font-semibold uppercase tracking-widest text-[var(--text-secondary)]">
+                    Net Monthly Surplus
+                  </div>
+                  <div>
+                    <div className="text-2xl font-bold font-mono-num text-[var(--status-positive)]">
+                      ₹{netSurplus.toLocaleString('en-IN')}
+                    </div>
+                    <div className="text-xs font-mono-num text-[var(--status-positive)] mt-1 flex items-center gap-1">
+                      <ArrowUpRight className="w-3.5 h-3.5" />
+                      {Math.round((netSurplus / Math.max(1, userProfile.declaredIncome)) * 100)}% savings rate
+                    </div>
                   </div>
                 </div>
               </div>
-            </div>
+            </section>
 
-            {/* Interactive Monthly Expenses List & AI Necessity Classifier */}
-            <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-6">
-              <div className="flex flex-col md:flex-row md:items-center justify-between gap-4 pb-4 border-b border-slate-100">
-                <div>
-                  <div className="flex items-center gap-2">
-                    <PieIcon className="w-5 h-5 text-blue-600" />
-                    <h3 className="font-bold text-slate-900 text-base">Monthly Expenses & AI Necessity Classifier</h3>
+            {/* Asymmetric Dark-Ink Score Optimizer Brief */}
+            <section className="bg-[var(--bg-ink)] text-[var(--text-on-ink)] rounded-[var(--radius-sm)] border border-[var(--border-on-ink)] grid grid-cols-1 lg:grid-cols-12">
+              <div className="lg:col-span-4 p-6 border-b lg:border-b-0 lg:border-r border-[var(--border-on-ink)] flex flex-col justify-between gap-4">
+                <div className="space-y-2">
+                  <span className="font-mono-num text-[11px] uppercase tracking-widest text-[var(--text-on-ink-muted)]">
+                    Score Optimizer
+                  </span>
+                  <h2 className="font-display text-2xl font-normal leading-snug">
+                    FinPilot AI Savings & Credit Score Booster
+                  </h2>
+                </div>
+                <div className="text-xs font-mono-num text-emerald-400">
+                  {discretionaryItems.length > 0
+                    ? `+${Math.min(95, Math.max(15, Math.round(discretionaryTotal / 90)))} pts recoverable`
+                    : 'Discretionary spend controlled'}
+                </div>
+              </div>
+
+              <div className="lg:col-span-8 divide-y divide-[var(--border-on-ink)]">
+                <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-wider text-rose-300 shrink-0">
+                    <Scissors className="w-4 h-4" />
+                    <span>Cut Discretionary Spend</span>
                   </div>
-                  <p className="text-xs text-slate-500 mt-1">
-                    Add or edit your monthly expenses. AI auto-predicts necessity based on the expense name and user rating, recalculating your live PyTorch Credit Score.
-                  </p>
+                  <div className="text-xs text-[var(--text-on-ink-muted)] sm:text-right">
+                    {discretionaryItems.length > 0 ? (
+                      <>
+                        <span className="font-mono-num font-semibold text-[var(--text-on-ink)]">
+                          ₹{discretionaryTotal.toLocaleString('en-IN')}/mo
+                        </span>{' '}
+                        across {discretionaryItems.map(i => i.name).slice(0, 2).join(', ')}
+                      </>
+                    ) : (
+                      'Minimal discretionary spend'
+                    )}
+                  </div>
                 </div>
 
-                <div className="flex items-center gap-3">
-                  <div className="px-3 py-1.5 rounded-xl bg-slate-100 border border-slate-200 text-xs font-semibold text-slate-700">
-                    Total Spend: <span className="font-bold text-slate-900">₹{totalExpenses.toLocaleString('en-IN')}</span>
+                <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-wider text-emerald-300 shrink-0">
+                    <Wallet className="w-4 h-4" />
+                    <span>Cash Surplus Ratio</span>
                   </div>
-                  <div className="px-3 py-1.5 rounded-xl bg-emerald-50 border border-emerald-200 text-xs font-semibold text-emerald-700">
-                    Net Surplus: <span className="font-bold text-emerald-900">₹{netSurplus.toLocaleString('en-IN')}</span>
+                  <div className="text-xs text-[var(--text-on-ink-muted)] sm:text-right">
+                    <span className="font-mono-num font-semibold text-[var(--text-on-ink)]">
+                      ₹{netSurplus.toLocaleString('en-IN')}/mo
+                    </span>{' '}
+                    ({Math.round((netSurplus / Math.max(1, userProfile.declaredIncome)) * 100)}% of income · target 25%+)
                   </div>
+                </div>
+
+                <div className="p-5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                  <div className="flex items-center gap-2.5 text-xs font-semibold uppercase tracking-wider text-amber-300 shrink-0">
+                    <CreditCard className="w-4 h-4" />
+                    <span>EMI Debt Ratio</span>
+                  </div>
+                  <div className="text-xs text-[var(--text-on-ink-muted)] sm:text-right">
+                    <span className="font-mono-num font-semibold text-[var(--text-on-ink)]">
+                      ₹{emiSpend.toLocaleString('en-IN')}/mo
+                    </span>{' '}
+                    ({Math.round((emiSpend / Math.max(1, userProfile.declaredIncome)) * 100)}% of salary · keep under 30%)
+                  </div>
+                </div>
+              </div>
+            </section>
+
+            {/* Monthly Expenses & AI Necessity Classifier */}
+            <section className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)]">
+              <div className="p-6 border-b border-[var(--border-hairline)] flex flex-col md:flex-row md:items-center justify-between gap-4">
+                <h2 className="font-display text-2xl font-normal text-[var(--text-primary)]">
+                  Monthly Expenses & AI Necessity Classifier
+                </h2>
+                <div className="flex items-center gap-4 text-xs font-mono-num">
+                  <span className="text-[var(--text-secondary)]">
+                    Total <strong className="text-[var(--text-primary)]">₹{totalExpenses.toLocaleString('en-IN')}</strong>
+                  </span>
+                  <span className="h-3.5 w-px bg-[var(--border-hairline)]" />
+                  <span className="text-[var(--status-positive)]">
+                    Surplus <strong>₹{netSurplus.toLocaleString('en-IN')}</strong>
+                  </span>
                 </div>
               </div>
 
               {/* Expense Entry Form */}
-              <form onSubmit={handleAddExpense} className="p-4 rounded-xl bg-slate-50 border border-slate-200 grid grid-cols-1 md:grid-cols-12 gap-3 items-end">
+              <form
+                onSubmit={handleAddExpense}
+                className="p-5 bg-[var(--bg-subtle)] border-b border-[var(--border-hairline)] grid grid-cols-1 md:grid-cols-12 gap-3 items-end"
+              >
                 <div className="md:col-span-5 space-y-1">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Expense Name</label>
-                  <input 
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Expense Name
+                  </label>
+                  <input
                     type="text"
                     placeholder="e.g. Dining Out, Netflix, Swiggy, Rent, Groceries"
                     value={newExpenseName}
                     onChange={(e) => setNewExpenseName(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
+                    className="w-full px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-xs focus:border-[var(--border-strong)] outline-none bg-[var(--bg-surface)] font-medium"
                   />
                 </div>
 
                 <div className="md:col-span-3 space-y-1">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Amount (₹/month)</label>
-                  <input 
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Amount (₹/month)
+                  </label>
+                  <input
                     type="number"
                     placeholder="e.g. 2500"
                     value={newExpenseAmount}
                     onChange={(e) => setNewExpenseAmount(e.target.value)}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
+                    className="w-full px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-xs font-mono-num focus:border-[var(--border-strong)] outline-none bg-[var(--bg-surface)] font-medium"
                   />
                 </div>
 
                 <div className="md:col-span-2 space-y-1">
-                  <label className="text-xs font-bold text-slate-700 uppercase tracking-wider">Necessity (1-5)</label>
-                  <select 
+                  <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                    Necessity (1-5)
+                  </label>
+                  <select
                     value={newExpenseNecessity}
                     onChange={(e) => setNewExpenseNecessity(Number(e.target.value))}
-                    className="w-full px-3 py-2 rounded-lg border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none bg-white font-medium"
+                    className="w-full px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-xs focus:border-[var(--border-strong)] outline-none bg-[var(--bg-surface)] font-medium"
                   >
-                    <option value={5}>5 - Essential (Must Pay)</option>
-                    <option value={4}>4 - High Importance</option>
-                    <option value={3}>3 - Moderate Necessity</option>
-                    <option value={2}>2 - Low Necessity</option>
-                    <option value={1}>1 - Discretionary (Luxury/Cuttable)</option>
+                    <option value={5}>5 - Essential</option>
+                    <option value={4}>4 - High</option>
+                    <option value={3}>3 - Moderate</option>
+                    <option value={2}>2 - Low</option>
+                    <option value={1}>1 - Discretionary</option>
                   </select>
                 </div>
 
                 <div className="md:col-span-2">
-                  <button 
+                  <button
                     type="submit"
-                    className="w-full py-2 px-3 rounded-lg bg-blue-600 hover:bg-blue-700 text-white text-xs font-bold transition flex items-center justify-center gap-1 shadow-sm"
+                    className="w-full py-2 px-3 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-xs font-semibold transition flex items-center justify-center gap-1"
                   >
-                    <Plus className="w-4 h-4" /> Add & Score
+                    <Plus className="w-3.5 h-3.5" /> Add & Score
                   </button>
                 </div>
               </form>
 
               {/* Expenses Table */}
-              <div className="overflow-x-auto border border-slate-200 rounded-xl">
+              <div className="overflow-x-auto">
                 <table className="w-full text-left text-xs">
-                  <thead className="bg-slate-100 text-slate-600 font-bold uppercase tracking-wider text-[11px] border-b border-slate-200">
+                  <thead className="bg-[var(--bg-canvas)] text-[var(--text-secondary)] font-semibold uppercase tracking-wider text-[11px] border-b border-[var(--border-hairline)]">
                     <tr>
-                      <th className="p-3">Expense Name</th>
-                      <th className="p-3">Monthly Amount</th>
-                      <th className="p-3">User Necessity</th>
-                      <th className="p-3">AI Necessity & Status</th>
-                      <th className="p-3 text-right">Actions</th>
+                      <th className="px-5 py-3">Expense Name</th>
+                      <th className="px-5 py-3">Monthly Amount</th>
+                      <th className="px-5 py-3">User Necessity</th>
+                      <th className="px-5 py-3">AI Classification</th>
+                      <th className="px-5 py-3 text-right">Actions</th>
                     </tr>
                   </thead>
-                  <tbody className="divide-y divide-slate-100">
+                  <tbody className="divide-y divide-[var(--border-subtle)]">
                     {expenseList.map((item, idx) => {
                       const nec = predictNecessity(item.name, item.userNecessity);
                       return (
-                        <tr key={`${item.id}-${idx}`} className="hover:bg-slate-50 transition">
-                          <td className="p-3 font-semibold text-slate-900">{item.name}</td>
-                          <td className="p-3 font-bold text-slate-800">₹{item.amount.toLocaleString('en-IN')}</td>
-                          <td className="p-3">
-                            <div className="flex items-center gap-1 text-amber-500 font-bold">
-                              <span>{item.userNecessity} / 5</span>
-                              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-400" />
-                            </div>
+                        <tr key={`${item.id}-${idx}`} className="hover:bg-[var(--bg-canvas)] transition">
+                          <td className="px-5 py-3 font-semibold text-[var(--text-primary)]">{item.name}</td>
+                          <td className="px-5 py-3 font-mono-num font-semibold text-[var(--text-primary)]">
+                            ₹{item.amount.toLocaleString('en-IN')}
                           </td>
-                          <td className="p-3">
+                          <td className="px-5 py-3 font-mono-num text-[var(--text-secondary)]">
+                            {item.userNecessity} / 5
+                          </td>
+                          <td className="px-5 py-3">
                             {nec.isEssential ? (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-emerald-50 text-emerald-700 border border-emerald-200 text-[11px] font-bold">
-                                <CheckCircle2 className="w-3 h-3 text-emerald-600" /> {nec.label}
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--status-positive-soft)] text-[var(--status-positive)] text-[11px] font-semibold">
+                                <CheckCircle2 className="w-3 h-3" /> {nec.label}
                               </span>
                             ) : (
-                              <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-rose-50 text-rose-700 border border-rose-200 text-[11px] font-bold">
-                                <Scissors className="w-3 h-3 text-rose-600" /> {nec.label}
+                              <span className="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-[var(--radius-sm)] bg-[var(--status-danger-soft)] text-[var(--status-danger)] text-[11px] font-semibold">
+                                <Scissors className="w-3 h-3" /> {nec.label}
                               </span>
                             )}
                           </td>
-                          <td className="p-3 text-right space-x-2">
+                          <td className="px-5 py-3 text-right space-x-2">
                             {!nec.isEssential && (
-                              <button 
+                              <button
                                 onClick={() => handleCutExpense(item.id)}
-                                className="px-2.5 py-1 rounded-lg bg-rose-100 hover:bg-rose-200 text-rose-700 font-bold text-[11px] border border-rose-300 transition inline-flex items-center gap-1"
+                                className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--status-danger-soft)] hover:bg-red-200 text-[var(--status-danger)] font-semibold text-[11px] transition inline-flex items-center gap-1"
                               >
                                 <Scissors className="w-3 h-3" /> Cut Expense
                               </button>
                             )}
-                            <button 
+                            <button
                               onClick={() => handleDeleteExpense(item.id)}
-                              className="p-1 rounded-lg text-slate-400 hover:text-rose-600 transition"
+                              className="p-1 text-[var(--text-muted)] hover:text-[var(--status-danger)] transition"
+                              aria-label="Delete expense"
                             >
-                              <Trash2 className="w-4 h-4" />
+                              <Trash2 className="w-3.5 h-3.5" />
                             </button>
                           </td>
                         </tr>
@@ -1255,22 +1300,21 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                   </tbody>
                 </table>
               </div>
-            </div>
+            </section>
 
-            {/* Middle Section: Visual Charts Grid */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              
-              {/* Expense Breakdown Donut Chart */}
-              <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4 lg:col-span-1">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <PieIcon className="w-5 h-5 text-blue-600" />
-                    <h3 className="font-bold text-slate-900 text-sm">Monthly Expenses Breakdown</h3>
-                  </div>
-                  <span className="text-xs text-slate-500 font-mono font-semibold">₹{totalExpenses.toLocaleString('en-IN')} Total</span>
+            {/* Asymmetric 5 / 7 Charts Grid */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Expense Breakdown Donut */}
+              <div className="lg:col-span-5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
+                  <h3 className="font-display text-lg font-normal text-[var(--text-primary)]">
+                    Monthly Expenses Breakdown
+                  </h3>
+                  <span className="text-xs font-mono-num text-[var(--text-secondary)]">
+                    ₹{totalExpenses.toLocaleString('en-IN')}
+                  </span>
                 </div>
 
-                {/* Donut Chart Container */}
                 <div className="h-56 relative flex items-center justify-center">
                   <ResponsiveContainer width="100%" height="100%">
                     <PieChart>
@@ -1278,58 +1322,121 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                         data={pieChartData}
                         cx="50%"
                         cy="50%"
-                        innerRadius={60}
-                        outerRadius={85}
-                        paddingAngle={4}
+                        innerRadius={62}
+                        outerRadius={88}
+                        paddingAngle={2}
                         dataKey="value"
                         nameKey="name"
-                        isAnimationActive={false}
+                        isAnimationActive={true}
+                        animationDuration={400}
+                        onMouseEnter={(_, index) => setActivePieIndex(index)}
+                        onMouseLeave={() => setActivePieIndex(null)}
                       >
                         {pieChartData.map((entry, index) => (
-                          <Cell key={`pie-slice-${entry.name}-${index}`} fill={entry.color} />
+                          <Cell
+                            key={`pie-slice-${entry.name}-${index}`}
+                            fill={entry.color}
+                            opacity={activePieIndex === null || activePieIndex === index ? 1 : 0.35}
+                            stroke={activePieIndex === index ? '#141815' : 'none'}
+                            strokeWidth={activePieIndex === index ? 1.5 : 0}
+                            style={{ cursor: 'pointer', transition: 'opacity 150ms ease' }}
+                          />
                         ))}
                       </Pie>
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: '#ffffff', borderColor: '#cbd5e1', borderRadius: '0.75rem', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                        itemStyle={{ color: '#0f172a', fontSize: '12px' }}
+                      <Tooltip
+                        contentStyle={{
+                          backgroundColor: '#ffffff',
+                          borderColor: '#d6d1c7',
+                          borderRadius: '2px',
+                          boxShadow: 'none',
+                          fontSize: '12px'
+                        }}
+                        formatter={(value: any, name: any) => [
+                          `₹${Number(value).toLocaleString('en-IN')}`,
+                          name
+                        ]}
                       />
                     </PieChart>
                   </ResponsiveContainer>
-                  <div className="absolute text-center">
-                    <div className="text-xs text-slate-400 font-semibold uppercase">Spent</div>
-                    <div className="text-lg font-extrabold text-slate-900">₹{(totalExpenses/1000).toFixed(1)}k</div>
+                  <div className="absolute text-center pointer-events-none max-w-[110px]">
+                    <div className="text-[10px] text-[var(--text-muted)] font-semibold uppercase tracking-widest truncate">
+                      {activePieSlice ? activePieSlice.name : 'Spent'}
+                    </div>
+                    <div className="text-base font-bold font-mono-num text-[var(--text-primary)]">
+                      {activePieSlice
+                        ? `₹${(activePieSlice.value / 1000).toFixed(1)}k`
+                        : `₹${(totalExpenses / 1000).toFixed(1)}k`}
+                    </div>
+                    {activePieSlice && (
+                      <div className="text-[10px] font-mono-num font-semibold text-[var(--accent-primary)]">
+                        {activePieSlice.percent}%
+                      </div>
+                    )}
                   </div>
                 </div>
 
-                {/* Legend List */}
-                <div className="grid grid-cols-2 gap-2 text-xs pt-2">
+                <div className="grid grid-cols-2 gap-2 text-xs pt-1">
                   {pieChartData.map((cat, catIdx) => (
-                    <div key={`${cat.name}-${catIdx}`} className="flex items-center justify-between p-2 rounded-lg bg-slate-50 border border-slate-200">
+                    <button
+                      type="button"
+                      key={`${cat.name}-${catIdx}`}
+                      onMouseEnter={() => setActivePieIndex(catIdx)}
+                      onMouseLeave={() => setActivePieIndex(null)}
+                      onClick={() => setActivePieIndex(activePieIndex === catIdx ? null : catIdx)}
+                      className={`flex items-center justify-between px-2.5 py-2 border rounded-[var(--radius-sm)] text-left transition ${
+                        activePieIndex === catIdx
+                          ? 'bg-[var(--bg-subtle)] border-[var(--border-strong)]'
+                          : 'bg-[var(--bg-canvas)] border-[var(--border-subtle)] hover:border-[var(--border-hairline)]'
+                      }`}
+                    >
                       <div className="flex items-center gap-2 truncate">
-                        <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
-                        <span className="text-slate-700 text-[11px] truncate font-medium">{cat.name}</span>
+                        <span className="w-2 h-2 rounded-full shrink-0" style={{ backgroundColor: cat.color }} />
+                        <span className="text-[var(--text-secondary)] text-[11px] truncate">{cat.name}</span>
                       </div>
-                      <span className="font-bold text-slate-900 text-[11px]">₹{cat.value.toLocaleString('en-IN')}</span>
-                    </div>
+                      <span className="font-mono-num font-semibold text-[var(--text-primary)] text-[11px] shrink-0 ml-1">
+                        {cat.percent}%
+                      </span>
+                    </button>
                   ))}
                 </div>
               </div>
 
-              {/* Dynamic Cashflow Time-Series Chart from SQLite & Bank Statements */}
-              <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4 lg:col-span-2">
-                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <TrendingUp className="w-5 h-5 text-blue-600" />
-                    <div>
-                      <h3 className="font-bold text-slate-900 text-sm">Real Cashflow & Inflow Trajectory</h3>
-                      <p className="text-[11px] text-slate-500">Live transaction data extracted from bank statements & account aggregator</p>
+              {/* Cashflow Trajectory */}
+              <div className="lg:col-span-7 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-6 space-y-4">
+                <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border-hairline)] pb-3">
+                  <div className="flex items-center gap-3 flex-wrap">
+                    <h3 className="font-display text-lg font-normal text-[var(--text-primary)]">
+                      Cashflow & Inflow Trajectory
+                    </h3>
+                    <div className="inline-flex border border-[var(--border-hairline)] rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] p-0.5 text-[11px]">
+                      <button
+                        type="button"
+                        onClick={() => setCashflowChartType('area')}
+                        className={`px-2 py-0.5 rounded-[var(--radius-sm)] font-semibold transition ${
+                          cashflowChartType === 'area'
+                            ? 'bg-[var(--bg-ink)] text-[var(--text-on-ink)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        Trend
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => setCashflowChartType('bar')}
+                        className={`px-2 py-0.5 rounded-[var(--radius-sm)] font-semibold transition ${
+                          cashflowChartType === 'bar'
+                            ? 'bg-[var(--bg-ink)] text-[var(--text-on-ink)]'
+                            : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                        }`}
+                      >
+                        Bars
+                      </button>
                     </div>
                   </div>
                   <div className="flex items-center gap-2 flex-wrap">
-                    {/* Bank Statement Upload Button */}
-                    <label className={`px-3 py-1.5 rounded-lg bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-semibold border border-emerald-200 transition flex items-center gap-1.5 cursor-pointer shadow-sm ${uploadingDoc ? 'opacity-50 pointer-events-none' : ''}`}>
+                    <label className={`px-3 py-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary-soft)] hover:bg-emerald-100 text-[var(--accent-primary)] text-xs font-semibold border border-[var(--border-hairline)] transition flex items-center gap-1.5 cursor-pointer ${uploadingDoc ? 'opacity-50 pointer-events-none' : ''}`}>
                       <UploadCloud className="w-3.5 h-3.5" />
-                      {uploadingDoc ? 'Extracting Data...' : 'Upload Statement (PDF/CSV)'}
+                      {uploadingDoc ? 'Extracting...' : 'Upload Statement (PDF/CSV)'}
                       <input
                         type="file"
                         className="hidden"
@@ -1342,7 +1449,7 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                     <button
                       onClick={handleSimulateSync}
                       disabled={syncing}
-                      className="px-3 py-1.5 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-600 text-xs font-semibold border border-blue-200 transition flex items-center gap-1.5"
+                      className="px-3 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-hairline)] transition flex items-center gap-1.5"
                     >
                       <Layers className="w-3.5 h-3.5" />
                       {syncing ? 'Syncing...' : 'Sync AA Data'}
@@ -1351,105 +1458,198 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                 </div>
 
                 {uploadDocMsg && (
-                  <div className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                    uploadDocMsg.includes('Error') 
-                      ? 'bg-rose-50 border border-rose-200 text-rose-700' 
-                      : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                  <div className={`p-3 border-l-2 text-xs font-semibold flex items-center gap-2 ${
+                    uploadDocMsg.includes('Error')
+                      ? 'border-[var(--status-danger)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]'
+                      : 'border-[var(--status-positive)] bg-[var(--status-positive-soft)] text-[var(--status-positive)]'
                   }`}>
                     {uploadDocMsg.includes('Error') ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
                     <span>{uploadDocMsg}</span>
                   </div>
                 )}
 
-                {/* Statement Priority Status & Live Metrics Ribbon */}
-                <div className="flex flex-wrap items-center justify-between gap-2 p-3 rounded-xl bg-slate-50 border border-slate-200/90 text-xs">
+                <div className="flex flex-wrap items-center justify-between gap-2 px-3 py-2.5 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] text-xs">
                   <div className="flex items-center gap-2 flex-wrap">
-                    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                      activeStatementName 
-                        ? 'bg-emerald-100 text-emerald-800 border border-emerald-300' 
-                        : 'bg-blue-100 text-blue-800 border border-blue-200'
-                    }`}>
-                      <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600" />
-                      {activeStatementName ? '★ PRIORITY: UPLOADED STATEMENT DATA' : 'AA Gateway / Bank Feed Active'}
+                    <span className="font-semibold text-[var(--accent-primary)]">
+                      {activeStatementName ? `Statement: ${activeStatementName}` : allTransactions.length > 0 ? 'AA Bank Feed' : 'Live Ledger Projection'}
                     </span>
-                    {activeStatementName && (
-                      <span className="font-semibold text-slate-800 text-[11px] bg-white px-2 py-0.5 rounded border border-slate-200 shadow-2xs">
-                        📄 {activeStatementName}
-                      </span>
-                    )}
+                    <div className="inline-flex border border-[var(--border-hairline)] rounded-[var(--radius-sm)] bg-[var(--bg-surface)] p-0.5 text-[10px] font-mono-num">
+                      {(['3m', '6m', 'all'] as const).map((r) => (
+                        <button
+                          key={r}
+                          type="button"
+                          onClick={() => setCashflowRange(r)}
+                          className={`px-1.5 py-0.5 uppercase rounded-[var(--radius-sm)] font-semibold transition ${
+                            cashflowRange === r
+                              ? 'bg-[var(--bg-ink)] text-[var(--text-on-ink)]'
+                              : 'text-[var(--text-muted)] hover:text-[var(--text-primary)]'
+                          }`}
+                        >
+                          {r}
+                        </button>
+                      ))}
+                    </div>
                   </div>
-                  <div className="flex items-center gap-3 text-slate-600 font-medium text-xs flex-wrap">
-                    <div>Avg Inflow: <strong className="text-blue-600">₹{Math.round(cashflowTimeSeries.reduce((s, c) => s + (Number(c.income) || 0), 0) / Math.max(1, cashflowTimeSeries.length)).toLocaleString('en-IN')}</strong></div>
-                    <div>Avg Outflow: <strong className="text-rose-600">₹{Math.round(cashflowTimeSeries.reduce((s, c) => s + (Number(c.expense) || 0), 0) / Math.max(1, cashflowTimeSeries.length)).toLocaleString('en-IN')}</strong></div>
-                    <div>Closing Liquidity: <strong className="text-emerald-600">₹{Number(cashflowTimeSeries[cashflowTimeSeries.length - 1]?.balance || 0).toLocaleString('en-IN')}</strong></div>
+                  <div className="flex items-center gap-4 text-[var(--text-secondary)] font-mono-num text-xs flex-wrap">
+                    <span>Inflow <strong className="text-[var(--text-primary)]">₹{Math.round(displayCashflowSeries.reduce((s, c) => s + (Number(c.income) || 0), 0) / Math.max(1, displayCashflowSeries.length)).toLocaleString('en-IN')}</strong></span>
+                    <span>Outflow <strong className="text-[var(--status-danger)]">₹{Math.round(displayCashflowSeries.reduce((s, c) => s + (Number(c.expense) || 0), 0) / Math.max(1, displayCashflowSeries.length)).toLocaleString('en-IN')}</strong></span>
+                    <span>Closing <strong className="text-[var(--status-positive)]">₹{Number(displayCashflowSeries[displayCashflowSeries.length - 1]?.balance || 0).toLocaleString('en-IN')}</strong></span>
                   </div>
                 </div>
 
-                <div className="h-64 pt-2">
+                {/* Interactive Series Toggles */}
+                <div className="flex items-center gap-2 flex-wrap text-[11px]">
+                  <button
+                    type="button"
+                    onClick={() => setVisibleSeries(s => ({ ...s, balance: !s.balance }))}
+                    className={`px-2.5 py-1 rounded-[var(--radius-sm)] border font-semibold flex items-center gap-1.5 transition ${
+                      visibleSeries.balance
+                        ? 'bg-[var(--accent-primary-soft)] border-[var(--accent-primary)] text-[var(--accent-primary)]'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[#0f4c3a]" /> Closing Liquidity
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleSeries(s => ({ ...s, income: !s.income }))}
+                    className={`px-2.5 py-1 rounded-[var(--radius-sm)] border font-semibold flex items-center gap-1.5 transition ${
+                      visibleSeries.income
+                        ? 'bg-[var(--bg-subtle)] border-[var(--border-strong)] text-[var(--text-primary)]'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[#141815]" /> Inflow / Salary
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setVisibleSeries(s => ({ ...s, expense: !s.expense }))}
+                    className={`px-2.5 py-1 rounded-[var(--radius-sm)] border font-semibold flex items-center gap-1.5 transition ${
+                      visibleSeries.expense
+                        ? 'bg-[var(--status-danger-soft)] border-[var(--status-danger)] text-[var(--status-danger)]'
+                        : 'bg-[var(--bg-canvas)] border-[var(--border-hairline)] text-[var(--text-muted)]'
+                    }`}
+                  >
+                    <span className="w-2 h-2 rounded-full bg-[#b91c1c]" /> Outflow / Expenses
+                  </button>
+                </div>
+
+                <div className="h-60 pt-1">
                   <ResponsiveContainer width="100%" height="100%">
-                    <AreaChart
-                      key={`cashflow-chart-${activeStatementName || 'default'}-${cashflowTimeSeries.length}-${cashflowTimeSeries.map(c => `${c.month}-${c.income}-${c.expense}`).join('_')}`}
-                      data={cashflowTimeSeries}
-                    >
-                      <defs>
-                        <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#10b981" stopOpacity={0.3}/>
-                          <stop offset="95%" stopColor="#10b981" stopOpacity={0}/>
-                        </linearGradient>
-                        <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#2563eb" stopOpacity={0.25}/>
-                          <stop offset="95%" stopColor="#2563eb" stopOpacity={0}/>
-                        </linearGradient>
-                        <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
-                          <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.2}/>
-                          <stop offset="95%" stopColor="#f43f5e" stopOpacity={0}/>
-                        </linearGradient>
-                      </defs>
-                      <CartesianGrid strokeDasharray="3 3" stroke="#f1f5f9" />
-                      <XAxis dataKey="month" stroke="#94a3b8" fontSize={12} />
-                      <YAxis stroke="#94a3b8" fontSize={12} />
-                      <Tooltip 
-                        contentStyle={{ backgroundColor: '#ffffff', borderColor: '#cbd5e1', borderRadius: '0.75rem', boxShadow: '0 4px 6px -1px rgb(0 0 0 / 0.1)' }}
-                        itemStyle={{ color: '#0f172a', fontSize: '12px' }}
-                        formatter={(value: any, name: any) => [`₹${Number(value).toLocaleString('en-IN')}`, name]}
-                      />
-                      <Area type="monotone" dataKey="balance" stroke="#10b981" strokeWidth={3} fillOpacity={1} fill="url(#colorBalance)" name="Closing Liquidity (₹)" />
-                      <Area type="monotone" dataKey="income" stroke="#2563eb" strokeWidth={2} fillOpacity={1} fill="url(#colorIncome)" name="Inflow / Salary (₹)" />
-                      <Area type="monotone" dataKey="expense" stroke="#f43f5e" strokeWidth={2} strokeDasharray="3 3" fillOpacity={1} fill="url(#colorExpense)" name="Outflow / Expenses (₹)" />
-                    </AreaChart>
+                    {cashflowChartType === 'area' ? (
+                      <AreaChart data={displayCashflowSeries}>
+                        <defs>
+                          <linearGradient id="colorBalance" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#0f4c3a" stopOpacity={0.22} />
+                            <stop offset="95%" stopColor="#0f4c3a" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="colorIncome" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#141815" stopOpacity={0.12} />
+                            <stop offset="95%" stopColor="#141815" stopOpacity={0} />
+                          </linearGradient>
+                          <linearGradient id="colorExpense" x1="0" y1="0" x2="0" y2="1">
+                            <stop offset="5%" stopColor="#b91c1c" stopOpacity={0.12} />
+                            <stop offset="95%" stopColor="#b91c1c" stopOpacity={0} />
+                          </linearGradient>
+                        </defs>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e7e3da" vertical={false} />
+                        <XAxis dataKey="month" stroke="#78716c" fontSize={11} tickLine={false} />
+                        <YAxis stroke="#78716c" fontSize={11} tickLine={false} tickFormatter={formatCompactInr} width={52} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: '#ffffff', borderColor: '#d6d1c7', borderRadius: '2px', boxShadow: 'none' }}
+                          itemStyle={{ color: '#141815', fontSize: '12px' }}
+                          formatter={(value: any, name: any) => [`₹${Number(value).toLocaleString('en-IN')}`, name]}
+                        />
+                        {visibleSeries.balance && (
+                          <Area
+                            type="monotone"
+                            dataKey="balance"
+                            stroke="#0f4c3a"
+                            strokeWidth={2.5}
+                            activeDot={{ r: 5, fill: '#0f4c3a' }}
+                            fillOpacity={1}
+                            fill="url(#colorBalance)"
+                            name="Closing Liquidity (₹)"
+                            animationDuration={400}
+                          />
+                        )}
+                        {visibleSeries.income && (
+                          <Area
+                            type="monotone"
+                            dataKey="income"
+                            stroke="#141815"
+                            strokeWidth={1.75}
+                            activeDot={{ r: 4, fill: '#141815' }}
+                            fillOpacity={1}
+                            fill="url(#colorIncome)"
+                            name="Inflow / Salary (₹)"
+                            animationDuration={400}
+                          />
+                        )}
+                        {visibleSeries.expense && (
+                          <Area
+                            type="monotone"
+                            dataKey="expense"
+                            stroke="#b91c1c"
+                            strokeWidth={1.75}
+                            strokeDasharray="3 3"
+                            activeDot={{ r: 4, fill: '#b91c1c' }}
+                            fillOpacity={1}
+                            fill="url(#colorExpense)"
+                            name="Outflow / Expenses (₹)"
+                            animationDuration={400}
+                          />
+                        )}
+                      </AreaChart>
+                    ) : (
+                      <BarChart data={displayCashflowSeries} barGap={4}>
+                        <CartesianGrid strokeDasharray="3 3" stroke="#e7e3da" vertical={false} />
+                        <XAxis dataKey="month" stroke="#78716c" fontSize={11} tickLine={false} />
+                        <YAxis stroke="#78716c" fontSize={11} tickLine={false} tickFormatter={formatCompactInr} width={52} />
+                        <Tooltip
+                          contentStyle={{ backgroundColor: '#ffffff', borderColor: '#d6d1c7', borderRadius: '2px', boxShadow: 'none' }}
+                          itemStyle={{ color: '#141815', fontSize: '12px' }}
+                          formatter={(value: any, name: any) => [`₹${Number(value).toLocaleString('en-IN')}`, name]}
+                        />
+                        {visibleSeries.income && (
+                          <Bar dataKey="income" fill="#141815" radius={[2, 2, 0, 0]} name="Inflow / Salary (₹)" animationDuration={350} />
+                        )}
+                        {visibleSeries.expense && (
+                          <Bar dataKey="expense" fill="#b91c1c" radius={[2, 2, 0, 0]} name="Outflow / Expenses (₹)" animationDuration={350} />
+                        )}
+                        {visibleSeries.balance && (
+                          <Bar dataKey="balance" fill="#0f4c3a" radius={[2, 2, 0, 0]} name="Closing Liquidity (₹)" animationDuration={350} />
+                        )}
+                      </BarChart>
+                    )}
                   </ResponsiveContainer>
                 </div>
                 {syncStatus && (
-                  <div className="p-3 rounded-xl bg-blue-50 border border-blue-200 text-blue-700 text-xs font-semibold">
+                  <div className="p-3 border-l-2 border-[var(--accent-primary)] bg-[var(--accent-primary-soft)] text-[var(--accent-primary)] text-xs font-semibold">
                     {syncStatus}
                   </div>
                 )}
               </div>
-            </div>
+            </section>
 
-            {/* Bottom Grid: Credit Score Radar & Instant Loan Application */}
-            <div className="grid grid-cols-1 lg:grid-cols-3 gap-8">
-              
-              {/* Credit Scoring Feature Importance */}
-              <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4 lg:col-span-1">
-                <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                  <div className="flex items-center gap-2">
-                    <BrainCircuit className="w-5 h-5 text-blue-600" />
-                    <div>
-                      <h3 className="font-bold text-slate-900 text-sm">PyTorch 1D-TCN Attributions</h3>
-                      <p className="text-[11px] text-slate-500">Feature Importance for Credit Score</p>
-                    </div>
-                  </div>
+            {/* Asymmetric 3 / 4 / 5 Bottom Ledger */}
+            <section className="grid grid-cols-1 lg:grid-cols-12 gap-6">
+              {/* Feature Attributions */}
+              <div className="lg:col-span-3 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-6 space-y-5">
+                <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
+                  <h3 className="font-display text-lg font-normal text-[var(--text-primary)]">
+                    Score Attributions
+                  </h3>
                   <button
                     onClick={handleEvaluateCredit}
                     disabled={evaluating}
-                    className="px-2.5 py-1 rounded-lg bg-slate-100 hover:bg-slate-200 text-slate-700 text-[11px] font-semibold border border-slate-200 transition"
+                    className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--bg-subtle)] hover:bg-[var(--border-hairline)] text-[var(--text-primary)] text-[11px] font-semibold transition"
                   >
                     {evaluating ? 'Evaluating...' : 'Re-Evaluate'}
                   </button>
                 </div>
 
-                <div className="space-y-3 pt-2">
+                <div className="space-y-3.5">
                   {(() => {
                     let safeAttr: Record<string, number> = {
                       Income: 0.42,
@@ -1471,14 +1671,14 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                       const numWeight = typeof weight === 'number' && !isNaN(weight) ? weight : (Number(weight) || 0);
                       const percentVal = Math.round(numWeight * 100);
                       return (
-                        <div key={feature} className="space-y-1">
+                        <div key={feature} className="space-y-1.5">
                           <div className="flex justify-between text-xs">
-                            <span className="font-medium text-slate-700">{feature}</span>
-                            <span className="font-bold text-slate-900">{percentVal}%</span>
+                            <span className="font-medium text-[var(--text-secondary)]">{feature}</span>
+                            <span className="font-mono-num font-semibold text-[var(--text-primary)]">{percentVal}%</span>
                           </div>
-                          <div className="w-full bg-slate-100 h-2 rounded-full overflow-hidden">
-                            <div 
-                              className="bg-blue-600 h-full rounded-full transition-all duration-500" 
+                          <div className="w-full bg-[var(--bg-subtle)] h-1.5 overflow-hidden">
+                            <div
+                              className="bg-[var(--accent-primary)] h-full transition-all duration-500"
                               style={{ width: `${Math.min(100, Math.max(5, percentVal))}%` }}
                             />
                           </div>
@@ -1489,33 +1689,35 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                 </div>
               </div>
 
-              {/* Instant Credit Application Form */}
-              <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4 lg:col-span-1">
-                <div className="flex items-center gap-2 pb-3 border-b border-slate-100">
-                  <CreditCard className="w-5 h-5 text-blue-600" />
-                  <div>
-                    <h3 className="font-bold text-slate-900 text-sm">Apply for Micro-Loan</h3>
-                    <p className="text-[11px] text-slate-500">Automated Underwriting & Decisioning</p>
-                  </div>
+              {/* Micro-Loan Application */}
+              <div className="lg:col-span-4 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-6 space-y-5">
+                <div className="border-b border-[var(--border-hairline)] pb-3">
+                  <h3 className="font-display text-lg font-normal text-[var(--text-primary)]">
+                    Apply for Micro-Loan
+                  </h3>
                 </div>
 
-                <div className="space-y-4 pt-1">
+                <div className="space-y-4">
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Requested Amount (₹)</label>
-                    <input 
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Requested Amount (₹)
+                    </label>
+                    <input
                       type="number"
                       value={requestedAmount}
                       onChange={(e) => setRequestedAmount(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-bold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                      className="w-full px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-sm font-mono-num font-semibold text-[var(--text-primary)] focus:border-[var(--border-strong)] outline-none bg-[var(--bg-surface)]"
                     />
                   </div>
 
                   <div className="space-y-1">
-                    <label className="text-xs font-semibold text-slate-700">Tenure (Months)</label>
+                    <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                      Tenure (Months)
+                    </label>
                     <select
                       value={tenureMonths}
                       onChange={(e) => setTenureMonths(Number(e.target.value))}
-                      className="w-full px-3 py-2 rounded-xl border border-slate-300 text-sm font-semibold text-slate-900 focus:ring-2 focus:ring-blue-500 outline-none"
+                      className="w-full px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-sm font-medium text-[var(--text-primary)] focus:border-[var(--border-strong)] outline-none bg-[var(--bg-surface)]"
                     >
                       <option value={3}>3 Months</option>
                       <option value={6}>6 Months</option>
@@ -1524,48 +1726,46 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                     </select>
                   </div>
 
-                  <div className="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs space-y-1">
-                    <div className="flex justify-between text-slate-600">
-                      <span>Est. Monthly EMI:</span>
-                      <span className="font-bold text-slate-900">₹{Math.round((requestedAmount * (1 + 0.12) / tenureMonths)).toLocaleString('en-IN')}/mo</span>
+                  <div className="p-3.5 bg-[var(--bg-canvas)] border border-[var(--border-subtle)] rounded-[var(--radius-sm)] text-xs space-y-1.5">
+                    <div className="flex justify-between text-[var(--text-secondary)]">
+                      <span>Est. Monthly EMI</span>
+                      <span className="font-mono-num font-semibold text-[var(--text-primary)]">
+                        ₹{Math.round((requestedAmount * (1 + 0.12) / tenureMonths)).toLocaleString('en-IN')}/mo
+                      </span>
                     </div>
-                    <div className="flex justify-between text-slate-600">
-                      <span>Interest Rate:</span>
-                      <span className="font-bold text-emerald-600">12% p.a. (Band A Rate)</span>
+                    <div className="flex justify-between text-[var(--text-secondary)]">
+                      <span>Interest Rate</span>
+                      <span className="font-mono-num font-semibold text-[var(--status-positive)]">12% p.a.</span>
                     </div>
                   </div>
 
                   <button
                     onClick={handleApplyLoan}
-                    className="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-xs shadow-md shadow-blue-500/20 transition flex items-center justify-center gap-2"
+                    className="w-full py-2.5 px-4 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white font-semibold text-xs transition flex items-center justify-center gap-2"
                   >
-                    Submit Loan Application <ArrowRight className="w-4 h-4" />
+                    Submit Loan Application <ArrowRight className="w-3.5 h-3.5" />
                   </button>
 
                   {loanStatus && (
-                    <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-800 text-xs font-semibold">
+                    <div className="p-3 border-l-2 border-[var(--status-positive)] bg-[var(--status-positive-soft)] text-[var(--status-positive)] text-xs font-semibold">
                       {loanStatus}
                     </div>
                   )}
                 </div>
               </div>
 
-              {/* RAG AI Advisor Widget */}
-              <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-4 lg:col-span-1 flex flex-col justify-between">
+              {/* AI Financial Advisor */}
+              <div className="lg:col-span-5 bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] p-6 flex flex-col justify-between space-y-4">
                 <div>
-                  <div className="flex items-center justify-between pb-3 border-b border-slate-100">
-                    <div className="flex items-center gap-2">
-                      <Sparkles className="w-5 h-5 text-blue-600" />
-                      <div>
-                        <h3 className="font-bold text-slate-900 text-sm">FinPilot AI Advisor</h3>
-                        <p className="text-[11px] text-slate-500">RAG Pipeline + Mistral LLM</p>
-                      </div>
-                    </div>
+                  <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
+                    <h3 className="font-display text-lg font-normal text-[var(--text-primary)]">
+                      FinPilot AI Advisor
+                    </h3>
                     {chatHistory.length > 1 && (
                       <button
                         type="button"
                         onClick={handleClearChat}
-                        className="text-slate-400 hover:text-rose-500 p-1.5 rounded-lg hover:bg-slate-100 transition"
+                        className="text-[var(--text-muted)] hover:text-[var(--status-danger)] p-1 transition"
                         title="Clear Chat History"
                       >
                         <Trash2 className="w-3.5 h-3.5" />
@@ -1573,25 +1773,28 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                     )}
                   </div>
 
-                  <div className="mt-4 space-y-3 max-h-56 overflow-y-auto pr-1 text-xs">
+                  <div className="mt-4 space-y-2.5 max-h-56 overflow-y-auto pr-1 text-xs">
                     {chatHistory.map((msg, idx) => (
-                      <div key={idx} className={`p-3 rounded-xl ${
-                        msg.sender === 'user' 
-                          ? 'bg-blue-600 text-white ml-6 text-right' 
-                          : 'bg-slate-100 text-slate-800 mr-6 border border-slate-200'
-                      }`}>
+                      <div
+                        key={idx}
+                        className={`p-3 rounded-[var(--radius-sm)] ${
+                          msg.sender === 'user'
+                            ? 'bg-[var(--bg-ink)] text-[var(--text-on-ink)] ml-8'
+                            : 'bg-[var(--bg-canvas)] text-[var(--text-primary)] mr-8 border border-[var(--border-subtle)]'
+                        }`}
+                      >
                         {msg.text}
                       </div>
                     ))}
                     {chatLoading && (
-                      <div className="p-3 rounded-xl bg-slate-100 text-slate-600 mr-6 border border-slate-200 space-y-1.5">
+                      <div className="p-3 rounded-[var(--radius-sm)] bg-[var(--bg-canvas)] text-[var(--text-secondary)] mr-8 border border-[var(--border-subtle)] space-y-1.5">
                         <div className="flex items-center justify-between text-[11px]">
-                          <span>Mistral AI generating response...</span>
-                          <span className="text-blue-600 font-mono font-bold">{chatLoadingProgress}%</span>
+                          <span>Generating response...</span>
+                          <span className="font-mono-num font-semibold text-[var(--accent-primary)]">{chatLoadingProgress}%</span>
                         </div>
-                        <div className="w-full bg-slate-200 h-1.5 rounded-full overflow-hidden">
-                          <div 
-                            className="bg-blue-600 h-full transition-all duration-150" 
+                        <div className="w-full bg-[var(--bg-subtle)] h-1 overflow-hidden">
+                          <div
+                            className="bg-[var(--accent-primary)] h-full transition-all duration-150"
                             style={{ width: `${chatLoadingProgress}%` }}
                           />
                         </div>
@@ -1600,77 +1803,72 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                   </div>
                 </div>
 
-                <form onSubmit={handleSendMessage} className="flex gap-2 pt-3 border-t border-slate-100">
+                <form onSubmit={handleSendMessage} className="flex gap-2 pt-3 border-t border-[var(--border-hairline)]">
                   <input
                     type="text"
                     placeholder="Ask FinPilot AI (e.g. How to cut spend?)..."
                     value={chatMessage}
                     onChange={(e) => setChatMessage(e.target.value)}
-                    className="flex-1 px-3 py-2 rounded-xl border border-slate-300 text-xs focus:ring-2 focus:ring-blue-500 outline-none"
+                    className="flex-1 px-3 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-xs focus:border-[var(--border-strong)] outline-none bg-[var(--bg-surface)]"
                   />
                   <button
                     type="submit"
                     disabled={chatLoading}
-                    className="p-2 rounded-xl bg-blue-600 hover:bg-blue-700 text-white transition shrink-0"
+                    className="px-3 py-2 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white transition shrink-0"
+                    aria-label="Send message"
                   >
-                    <Send className="w-4 h-4" />
+                    <Send className="w-3.5 h-3.5" />
                   </button>
                 </form>
               </div>
-            </div>
-
+            </section>
           </div>
         ) : (
           /* Loan Officer Queue */
-          <div className="p-6 rounded-2xl bg-white border border-slate-200 shadow-sm space-y-6">
-            <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-slate-100 pb-4">
-              <div>
-                <h2 className="text-lg font-bold text-slate-900">Loan Officer Review Queue</h2>
-                <p className="text-xs text-slate-500">Live applications stored in SQLite Database with PyTorch credit scores</p>
-              </div>
+          <section className="bg-[var(--bg-surface)] border border-[var(--border-hairline)] border-t-2 border-t-[var(--border-strong)] rounded-[var(--radius-sm)]">
+            <div className="p-6 flex flex-col sm:flex-row sm:items-center justify-between gap-3 border-b border-[var(--border-hairline)]">
+              <h2 className="font-display text-2xl font-normal text-[var(--text-primary)]">
+                Loan Officer Review Queue
+              </h2>
               <div className="flex items-center gap-2">
                 <button
                   type="button"
                   onClick={() => setShowAddUserModal(true)}
-                  className="px-3.5 py-1.5 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition flex items-center gap-1.5 shadow-sm shadow-purple-500/20"
+                  className="px-3.5 py-1.5 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-xs font-semibold transition flex items-center gap-1.5"
                 >
                   <UserPlus className="w-3.5 h-3.5" /> Add New Applicant
                 </button>
                 <button
                   type="button"
                   onClick={fetchOfficerQueue}
-                  className="px-3.5 py-1.5 rounded-xl bg-blue-50 text-blue-600 text-xs font-bold border border-blue-200 hover:bg-blue-100 transition flex items-center gap-1.5"
+                  className="px-3.5 py-1.5 rounded-[var(--radius-sm)] bg-[var(--bg-surface)] text-[var(--text-primary)] text-xs font-semibold border border-[var(--border-hairline)] hover:bg-[var(--bg-subtle)] transition flex items-center gap-1.5 font-mono-num"
                 >
                   <Layers className="w-3.5 h-3.5" /> Refresh Queue ({officerQueue.length})
                 </button>
               </div>
             </div>
 
-            {/* Modal for Adding New User */}
             {showAddUserModal && (
-              <div className="fixed inset-0 bg-slate-900/50 backdrop-blur-sm z-50 flex items-center justify-center p-4">
-                <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-xl p-6 space-y-4">
-                  <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-                    <div className="flex items-center gap-2">
-                      <div className="p-2 rounded-lg bg-purple-50 text-purple-600">
-                        <UserPlus className="w-5 h-5" />
-                      </div>
-                      <h3 className="font-bold text-slate-900 text-sm">Register New Applicant</h3>
-                    </div>
+              <div className="fixed inset-0 bg-black/50 z-50 flex items-center justify-center p-4">
+                <div className="w-full max-w-md bg-[var(--bg-surface)] rounded-[var(--radius-sm)] border border-[var(--border-strong)] p-6 space-y-4">
+                  <div className="flex items-center justify-between border-b border-[var(--border-hairline)] pb-3">
+                    <h3 className="font-display text-lg font-normal text-[var(--text-primary)]">
+                      Register New Applicant
+                    </h3>
                     <button
                       type="button"
                       onClick={() => { setShowAddUserModal(false); setAddUserMsg(null); }}
-                      className="text-slate-400 hover:text-slate-600 text-sm font-bold"
+                      className="text-[var(--text-muted)] hover:text-[var(--text-primary)] text-sm font-semibold"
                     >
                       ✕
                     </button>
                   </div>
 
                   {addUserMsg && (
-                    <div className={`p-3 rounded-xl text-xs font-semibold flex items-center gap-2 ${
-                      addUserMsg.includes('Error') 
-                        ? 'bg-rose-50 border border-rose-200 text-rose-700' 
-                        : 'bg-emerald-50 border border-emerald-200 text-emerald-700'
+                    <div className={`p-3 border-l-2 text-xs font-semibold flex items-center gap-2 ${
+                      addUserMsg.includes('Error')
+                        ? 'border-[var(--status-danger)] bg-[var(--status-danger-soft)] text-[var(--status-danger)]'
+                        : 'border-[var(--status-positive)] bg-[var(--status-positive-soft)] text-[var(--status-positive)]'
                     }`}>
                       {addUserMsg.includes('Error') ? <AlertCircle className="w-4 h-4 shrink-0" /> : <CheckCircle2 className="w-4 h-4 shrink-0" />}
                       <span>{addUserMsg}</span>
@@ -1679,57 +1877,67 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
 
                   <form onSubmit={handleCreateApplicant} className="space-y-3">
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                        Full Name
+                      </label>
                       <input
                         type="text"
                         placeholder="e.g. Priya Sharma"
                         value={newUserName}
                         onChange={(e) => setNewUserName(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-600"
+                        className="w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
                         required
                       />
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number (Login ID)</label>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                        Phone Number
+                      </label>
                       <input
                         type="text"
                         placeholder="e.g. 9812345678"
                         value={newUserPhone}
                         onChange={(e) => setNewUserPhone(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-600"
+                        className="w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3 py-2 text-xs font-mono-num text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
                         required
                       />
                     </div>
 
                     <div className="grid grid-cols-2 gap-2">
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Monthly Income (₹)</label>
+                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                          Monthly Income (₹)
+                        </label>
                         <input
                           type="number"
                           value={newUserIncome}
                           onChange={(e) => setNewUserIncome(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-600"
+                          className="w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3 py-2 text-xs font-mono-num text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
                         />
                       </div>
                       <div>
-                        <label className="block text-xs font-semibold text-slate-700 mb-1">Occupation</label>
+                        <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                          Occupation
+                        </label>
                         <input
                           type="text"
                           value={newUserOccupation}
                           onChange={(e) => setNewUserOccupation(e.target.value)}
-                          className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-600"
+                          className="w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3 py-2 text-xs text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
                         />
                       </div>
                     </div>
 
                     <div>
-                      <label className="block text-xs font-semibold text-slate-700 mb-1">Temporary Password</label>
+                      <label className="block text-[11px] font-semibold uppercase tracking-wider text-[var(--text-secondary)] mb-1">
+                        Temporary Password
+                      </label>
                       <input
                         type="text"
                         value={newUserPassword}
                         onChange={(e) => setNewUserPassword(e.target.value)}
-                        className="w-full bg-slate-50 border border-slate-300 rounded-xl px-3 py-2 text-xs text-slate-800 focus:outline-none focus:border-purple-600"
+                        className="w-full bg-[var(--bg-canvas)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3 py-2 text-xs font-mono-num text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
                         required
                       />
                     </div>
@@ -1738,14 +1946,14 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                       <button
                         type="button"
                         onClick={() => { setShowAddUserModal(false); setAddUserMsg(null); }}
-                        className="flex-1 py-2 rounded-xl border border-slate-300 text-slate-700 text-xs font-bold hover:bg-slate-50 transition"
+                        className="flex-1 py-2 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] text-[var(--text-primary)] text-xs font-semibold hover:bg-[var(--bg-subtle)] transition"
                       >
                         Cancel
                       </button>
                       <button
                         type="submit"
                         disabled={addUserLoading}
-                        className="flex-1 py-2 rounded-xl bg-purple-600 hover:bg-purple-700 text-white text-xs font-bold transition flex items-center justify-center gap-1.5 shadow-sm shadow-purple-500/20"
+                        className="flex-1 py-2 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white text-xs font-semibold transition flex items-center justify-center gap-1.5"
                       >
                         <UserPlus className="w-3.5 h-3.5" />
                         <span>{addUserLoading ? 'Creating...' : 'Create Applicant'}</span>
@@ -1758,59 +1966,65 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
 
             <div className="overflow-x-auto">
               <table className="w-full text-left text-xs">
-                <thead className="bg-slate-50 text-slate-500 font-semibold border-b border-slate-200">
+                <thead className="bg-[var(--bg-canvas)] text-[var(--text-secondary)] font-semibold uppercase tracking-wider text-[11px] border-b border-[var(--border-hairline)]">
                   <tr>
-                    <th className="p-3">App ID</th>
-                    <th className="p-3">Applicant Name</th>
-                    <th className="p-3">Requested Loan</th>
-                    <th className="p-3">Tenure</th>
-                    <th className="p-3">Credit Score</th>
-                    <th className="p-3">Status</th>
-                    <th className="p-3">Officer Remarks</th>
-                    <th className="p-3 text-right">Actions</th>
+                    <th className="px-5 py-3">App ID</th>
+                    <th className="px-5 py-3">Applicant</th>
+                    <th className="px-5 py-3">Requested</th>
+                    <th className="px-5 py-3">Tenure</th>
+                    <th className="px-5 py-3">Credit Score</th>
+                    <th className="px-5 py-3">Status</th>
+                    <th className="px-5 py-3">Remarks</th>
+                    <th className="px-5 py-3 text-right">Actions</th>
                   </tr>
                 </thead>
-                <tbody className="divide-y divide-slate-100">
+                <tbody className="divide-y divide-[var(--border-subtle)]">
                   {officerQueue.length === 0 ? (
                     <tr>
-                      <td colSpan={8} className="p-8 text-center text-slate-400">
-                        No loan applications currently submitted. Submit one from the applicant portal!
+                      <td colSpan={8} className="p-8 text-center text-[var(--text-muted)]">
+                        No loan applications submitted.
                       </td>
                     </tr>
                   ) : (
                     officerQueue.map((app, appIdx) => (
-                      <tr key={`${app.id}-${appIdx}`} className="hover:bg-slate-50 transition">
-                        <td className="p-3 font-mono font-bold text-blue-600">{app.id.slice(0, 10)}...</td>
-                        <td className="p-3 font-semibold text-slate-900">
+                      <tr key={`${app.id}-${appIdx}`} className="hover:bg-[var(--bg-canvas)] transition">
+                        <td className="px-5 py-3 font-mono-num font-semibold text-[var(--accent-primary)]">
+                          {app.id.slice(0, 10)}...
+                        </td>
+                        <td className="px-5 py-3 font-semibold text-[var(--text-primary)]">
                           {app.user?.fullName || 'Applicant'} ({app.user?.phoneNumber || '+91 98765 43210'})
                         </td>
-                        <td className="p-3 font-bold text-slate-800">₹{Number(app.requestedAmount).toLocaleString('en-IN')}</td>
-                        <td className="p-3 text-slate-600">{app.tenureMonths} Mo</td>
-                        <td className="p-3 font-bold text-blue-600">
+                        <td className="px-5 py-3 font-mono-num font-semibold text-[var(--text-primary)]">
+                          ₹{Number(app.requestedAmount).toLocaleString('en-IN')}
+                        </td>
+                        <td className="px-5 py-3 font-mono-num text-[var(--text-secondary)]">{app.tenureMonths} Mo</td>
+                        <td className="px-5 py-3 font-mono-num font-semibold text-[var(--accent-primary)]">
                           {app.creditEvaluation?.creditScore ? `${app.creditEvaluation.creditScore} / 900` : 'Evaluated'}
                         </td>
-                        <td className="p-3">
-                          <span className={`px-2.5 py-1 rounded-full text-[11px] font-bold ${
-                            app.status === 'APPROVED' ? 'bg-emerald-100 text-emerald-800' :
-                            app.status === 'REJECTED' ? 'bg-rose-100 text-rose-800' :
-                            'bg-blue-100 text-blue-800'
+                        <td className="px-5 py-3">
+                          <span className={`px-2 py-0.5 rounded-[var(--radius-sm)] text-[11px] font-semibold ${
+                            app.status === 'APPROVED' ? 'bg-[var(--status-positive-soft)] text-[var(--status-positive)]' :
+                            app.status === 'REJECTED' ? 'bg-[var(--status-danger-soft)] text-[var(--status-danger)]' :
+                            'bg-[var(--bg-subtle)] text-[var(--text-primary)]'
                           }`}>
                             {app.status}
                           </span>
                         </td>
-                        <td className="p-3 text-slate-600 max-w-xs truncate">{app.officerRemarks || 'Under review'}</td>
-                        <td className="p-3 text-right space-x-1.5">
+                        <td className="px-5 py-3 text-[var(--text-secondary)] max-w-xs truncate">
+                          {app.officerRemarks || 'Under review'}
+                        </td>
+                        <td className="px-5 py-3 text-right space-x-1.5">
                           <button
                             onClick={handleDownloadReport}
                             title="Download Official Audit Report (PDF)"
-                            className="px-2.5 py-1 rounded-lg border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 font-bold text-[11px] transition inline-flex items-center gap-1 shadow-2xs"
+                            className="px-2.5 py-1 rounded-[var(--radius-sm)] border border-[var(--border-hairline)] bg-[var(--bg-surface)] hover:bg-[var(--bg-subtle)] text-[var(--text-primary)] font-semibold text-[11px] transition inline-flex items-center gap-1"
                           >
-                            <Download className="w-3 h-3 text-rose-600" /> PDF Dossier
+                            <Download className="w-3 h-3 text-[var(--accent-primary)]" /> PDF Dossier
                           </button>
                           {app.status !== 'APPROVED' && (
                             <button
                               onClick={() => handleOfficerDecision(app.id, 'APPROVED', 'Approved by Loan Officer override')}
-                              className="px-2.5 py-1 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white font-bold text-[11px] transition inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--status-positive)] hover:bg-green-800 text-white font-semibold text-[11px] transition inline-flex items-center gap-1"
                             >
                               <Check className="w-3 h-3" /> Approve
                             </button>
@@ -1818,7 +2032,7 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                           {app.status !== 'REJECTED' && (
                             <button
                               onClick={() => handleOfficerDecision(app.id, 'REJECTED', 'Rejected based on underwriting policy')}
-                              className="px-2.5 py-1 rounded-lg bg-rose-600 hover:bg-rose-700 text-white font-bold text-[11px] transition inline-flex items-center gap-1"
+                              className="px-2.5 py-1 rounded-[var(--radius-sm)] bg-[var(--status-danger)] hover:bg-red-800 text-white font-semibold text-[11px] transition inline-flex items-center gap-1"
                             >
                               <XCircle className="w-3 h-3" /> Reject
                             </button>
@@ -1830,7 +2044,7 @@ ${expenseList.map(item => `- ${item.name}: INR ${item.amount.toLocaleString('en-
                 </tbody>
               </table>
             </div>
-          </div>
+          </section>
         )}
       </main>
     </div>

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from 'react';
-import { ShieldCheck, Lock, Phone, User, Key, ArrowRight, CheckCircle2, AlertCircle, Building2, UserCheck } from 'lucide-react';
+import { Lock, Phone, User, Key, ArrowRight, CheckCircle2, AlertCircle, Building2, UserCheck } from 'lucide-react';
 import Link from 'next/link';
 
 export default function LoginPage() {
@@ -21,7 +21,7 @@ export default function LoginPage() {
     localStorage.setItem('finpilot_userId', user.id);
     localStorage.setItem('finpilot_userRole', user.role || 'APPLICANT');
 
-    setSuccess(`Logged in as ${user.fullName} (${user.role === 'OFFICER' ? 'Loan Officer' : 'Client / Applicant'}). Redirecting...`);
+    setSuccess(`Signed in as ${user.fullName} (${user.role === 'OFFICER' ? 'Loan Officer' : 'Client / Applicant'}). Redirecting...`);
     setTimeout(() => {
       window.location.href = '/';
     }, 800);
@@ -34,7 +34,7 @@ export default function LoginPage() {
     setLoading(true);
 
     const endpoint = isRegister ? '/api/v1/auth/register' : '/api/v1/auth/login';
-    const payload = isRegister 
+    const payload = isRegister
       ? { fullName, phoneNumber, password, role }
       : { phoneNumber, password };
 
@@ -42,7 +42,7 @@ export default function LoginPage() {
       const res = await fetch(`http://localhost:4000${endpoint}`, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(payload)
+        body: JSON.stringify(payload),
       });
       const data = await res.json();
 
@@ -51,7 +51,6 @@ export default function LoginPage() {
       }
 
       handleLoginSuccess(data.user, data.token);
-
     } catch (err: any) {
       setError(err.message || 'An error occurred during authentication');
     } finally {
@@ -59,7 +58,6 @@ export default function LoginPage() {
     }
   };
 
-  // Quick Demo Logins for Fast Role Switching
   const handleQuickDemoLogin = async (selectedRole: 'APPLICANT' | 'OFFICER') => {
     setError(null);
     setSuccess(null);
@@ -70,19 +68,17 @@ export default function LoginPage() {
       : { fullName: 'Ravi Kumar', phoneNumber: '+919876543210', password: 'Password@123', role: 'APPLICANT' };
 
     try {
-      // Attempt login first
       let res = await fetch('http://localhost:4000/api/v1/auth/login', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ phoneNumber: demoPayload.phoneNumber, password: demoPayload.password })
+        body: JSON.stringify({ phoneNumber: demoPayload.phoneNumber, password: demoPayload.password }),
       });
 
-      // If not registered yet, register automatically
       if (!res.ok) {
         res = await fetch('http://localhost:4000/api/v1/auth/register', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(demoPayload)
+          body: JSON.stringify(demoPayload),
         });
       }
 
@@ -100,40 +96,45 @@ export default function LoginPage() {
   };
 
   return (
-    <div className="min-h-screen bg-[#f4f5f7] flex items-center justify-center p-6 font-sans">
-      <div className="w-full max-w-md bg-white rounded-2xl border border-slate-200 shadow-md p-8 space-y-6">
-        
-        {/* Brand Header */}
-        <div className="text-center space-y-2">
-          <div className="w-12 h-12 rounded-2xl bg-blue-600 mx-auto flex items-center justify-center text-white font-bold shadow-md shadow-blue-500/20">
-            <ShieldCheck className="w-7 h-7" />
+    <div className="min-h-screen bg-[var(--bg-canvas)] text-[var(--text-primary)] grid grid-cols-1 lg:grid-cols-12">
+      {/* Left Editorial Ink Panel */}
+      <aside className="lg:col-span-5 bg-[var(--bg-ink)] text-[var(--text-on-ink)] p-8 lg:p-12 flex flex-col justify-between border-b lg:border-b-0 lg:border-r border-[var(--border-on-ink)]">
+        <div className="space-y-10">
+          <div className="flex items-center justify-between border-b border-[var(--border-on-ink)] pb-5">
+            <Link href="/" className="font-display text-2xl font-semibold tracking-tight text-[var(--text-on-ink)]">
+              FinPilot
+            </Link>
+            <span className="font-mono-num text-[11px] uppercase tracking-widest text-[var(--text-on-ink-muted)]">
+              Gateway
+            </span>
           </div>
-          <h2 className="text-2xl font-bold text-slate-900">
-            {isRegister ? 'Create FinPilot Account' : 'Welcome to FinPilot'}
-          </h2>
-          <p className="text-xs text-slate-500">
-            Role-Based Financial Gateway for Borrowers & Underwriters
-          </p>
+
+          <div className="space-y-4 pt-2">
+            <h1 className="font-display text-4xl lg:text-5xl font-normal leading-[1.08] tracking-tight">
+              Credit assessment, grounded in cashflow.
+            </h1>
+          </div>
         </div>
 
-        {/* Standard Login Credentials Reference */}
-        <div className="p-4 rounded-xl bg-slate-50 border border-slate-200 space-y-3">
-          <div className="flex items-center justify-between">
-            <span className="text-xs font-bold text-slate-700 uppercase tracking-wider">
-              Standard Login Credentials
-            </span>
-            <span className="text-[10px] bg-blue-100 text-blue-700 font-bold px-2 py-0.5 rounded-full">
-              Ready to Use
-            </span>
+        {/* Quick Role Access */}
+        <div className="space-y-4 pt-10">
+          <div className="text-[11px] uppercase tracking-widest text-[var(--text-on-ink-muted)] font-semibold border-b border-[var(--border-on-ink)] pb-2">
+            Demo Accounts
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
-            {/* Applicant Box */}
-            <div className="p-3 rounded-xl bg-white border border-slate-300 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-blue-600 flex items-center gap-1">
-                  <UserCheck className="w-3.5 h-3.5" /> Client (Borrower)
-                </span>
+          <div className="divide-y divide-[var(--border-on-ink)] border border-[var(--border-on-ink)] bg-[var(--bg-ink-elevated)]">
+            {/* Client Row */}
+            <div className="p-4 flex items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-on-ink)]">
+                  <UserCheck className="w-3.5 h-3.5 text-emerald-400 shrink-0" />
+                  <span>Client (Borrower)</span>
+                </div>
+                <div className="font-mono-num text-[11px] text-[var(--text-on-ink-muted)]">
+                  9876543210 · Password@123
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -141,32 +142,33 @@ export default function LoginPage() {
                     setPhoneNumber('9876543210');
                     setPassword('Password@123');
                   }}
-                  className="text-[10px] text-blue-600 hover:underline font-semibold"
+                  className="px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-on-ink-muted)] hover:text-[var(--text-on-ink)] border border-[var(--border-on-ink)] rounded-[var(--radius-sm)] transition"
                 >
                   Fill Form
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('APPLICANT')}
+                  disabled={loading}
+                  className="px-3 py-1.5 text-[11px] font-semibold bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white rounded-[var(--radius-sm)] transition"
+                >
+                  Client Sign In
+                </button>
               </div>
-              <div className="text-[11px] text-slate-600 space-y-0.5 font-mono">
-                <div><span className="text-slate-400">Phone:</span> 9876543210</div>
-                <div><span className="text-slate-400">Pass:</span> Password@123</div>
-                <div className="text-[10px] text-slate-500 font-sans italic">Ravi Kumar (Tailor)</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('APPLICANT')}
-                disabled={loading}
-                className="w-full py-1.5 px-2 rounded-lg bg-blue-50 hover:bg-blue-100 text-blue-700 font-bold text-xs transition border border-blue-200"
-              >
-                1-Click Sign In
-              </button>
             </div>
 
-            {/* Officer Box */}
-            <div className="p-3 rounded-xl bg-white border border-slate-300 shadow-sm space-y-2">
-              <div className="flex items-center justify-between">
-                <span className="text-xs font-bold text-purple-600 flex items-center gap-1">
-                  <Building2 className="w-3.5 h-3.5" /> Loan Officer
-                </span>
+            {/* Officer Row */}
+            <div className="p-4 flex items-center justify-between gap-4">
+              <div className="space-y-1 min-w-0">
+                <div className="flex items-center gap-2 text-xs font-semibold text-[var(--text-on-ink)]">
+                  <Building2 className="w-3.5 h-3.5 text-amber-400 shrink-0" />
+                  <span>Loan Officer</span>
+                </div>
+                <div className="font-mono-num text-[11px] text-[var(--text-on-ink-muted)]">
+                  9988776655 · Password@123
+                </div>
+              </div>
+              <div className="flex items-center gap-2 shrink-0">
                 <button
                   type="button"
                   onClick={() => {
@@ -174,143 +176,153 @@ export default function LoginPage() {
                     setPhoneNumber('9988776655');
                     setPassword('Password@123');
                   }}
-                  className="text-[10px] text-purple-600 hover:underline font-semibold"
+                  className="px-2.5 py-1.5 text-[11px] font-medium text-[var(--text-on-ink-muted)] hover:text-[var(--text-on-ink)] border border-[var(--border-on-ink)] rounded-[var(--radius-sm)] transition"
                 >
                   Fill Form
                 </button>
+                <button
+                  type="button"
+                  onClick={() => handleQuickDemoLogin('OFFICER')}
+                  disabled={loading}
+                  className="px-3 py-1.5 text-[11px] font-semibold bg-[var(--text-on-ink)] hover:bg-stone-200 text-[var(--bg-ink)] rounded-[var(--radius-sm)] transition"
+                >
+                  Loan Officer
+                </button>
               </div>
-              <div className="text-[11px] text-slate-600 space-y-0.5 font-mono">
-                <div><span className="text-slate-400">Phone:</span> 9988776655</div>
-                <div><span className="text-slate-400">Pass:</span> Password@123</div>
-                <div className="text-[10px] text-slate-500 font-sans italic">Suresh Menon (Underwriter)</div>
-              </div>
-              <button
-                type="button"
-                onClick={() => handleQuickDemoLogin('OFFICER')}
-                disabled={loading}
-                className="w-full py-1.5 px-2 rounded-lg bg-purple-50 hover:bg-purple-100 text-purple-700 font-bold text-xs transition border border-purple-200"
-              >
-                1-Click Sign In
-              </button>
             </div>
           </div>
         </div>
+      </aside>
 
-        <div className="relative flex py-1 items-center">
-          <div className="flex-grow border-t border-slate-200"></div>
-          <span className="flex-shrink mx-4 text-[11px] font-semibold text-slate-400 uppercase">
-            {isRegister ? 'Or Create Custom User' : 'Or Custom Credentials'}
-          </span>
-          <div className="flex-grow border-t border-slate-200"></div>
-        </div>
-
-        {/* Auth Form */}
-        <form onSubmit={handleSubmit} className="space-y-4">
-          
-          {isRegister && (
+      {/* Right Authentication Column */}
+      <main className="lg:col-span-7 flex items-center justify-center p-8 lg:p-16">
+        <div className="w-full max-w-md space-y-8">
+          <div className="border-b border-[var(--border-hairline)] pb-5 flex items-end justify-between">
             <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Full Name</label>
+              <h2 className="font-display text-3xl font-normal text-[var(--text-primary)]">
+                {isRegister ? 'Create Account' : 'Sign In'}
+              </h2>
+            </div>
+            <Link
+              href="/"
+              className="text-xs font-medium text-[var(--text-secondary)] hover:text-[var(--text-primary)] underline underline-offset-4"
+            >
+              Back to Dashboard
+            </Link>
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-5">
+            {isRegister && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Full Name
+                </label>
+                <div className="relative">
+                  <User className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
+                  <input
+                    type="text"
+                    placeholder="Ravi Kumar"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    className="w-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] pl-10 pr-4 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+                    required
+                  />
+                </div>
+              </div>
+            )}
+
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Phone Number
+              </label>
               <div className="relative">
-                <User className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
+                <Phone className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
                 <input
                   type="text"
-                  placeholder="Ravi Kumar"
-                  value={fullName}
-                  onChange={(e) => setFullName(e.target.value)}
-                  className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
+                  placeholder="+91 98765 43210"
+                  value={phoneNumber}
+                  onChange={(e) => setPhoneNumber(e.target.value)}
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] pl-10 pr-4 py-2.5 text-sm font-mono-num text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
                   required
                 />
               </div>
             </div>
-          )}
 
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Phone Number</label>
-            <div className="relative">
-              <Phone className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="text"
-                placeholder="+91 98765 43210"
-                value={phoneNumber}
-                onChange={(e) => setPhoneNumber(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                required
-              />
+            <div className="space-y-1.5">
+              <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                Password
+              </label>
+              <div className="relative">
+                <Key className="w-4 h-4 text-[var(--text-muted)] absolute left-3.5 top-3" />
+                <input
+                  type="password"
+                  placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] pl-10 pr-4 py-2.5 text-sm text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+                  required
+                />
+              </div>
             </div>
+
+            {isRegister && (
+              <div className="space-y-1.5">
+                <label className="block text-xs font-semibold uppercase tracking-wider text-[var(--text-secondary)]">
+                  Account Role
+                </label>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value as any)}
+                  className="w-full bg-[var(--bg-surface)] border border-[var(--border-hairline)] rounded-[var(--radius-sm)] px-3.5 py-2.5 text-sm font-medium text-[var(--text-primary)] focus:outline-none focus:border-[var(--border-strong)]"
+                >
+                  <option value="APPLICANT">Borrower / Client (Applicant)</option>
+                  <option value="OFFICER">Loan Underwriting Officer</option>
+                </select>
+              </div>
+            )}
+
+            {error && (
+              <div className="p-3 border-l-2 border-[var(--status-danger)] bg-[var(--status-danger-soft)] text-[var(--status-danger)] text-xs font-semibold flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                <span>{error}</span>
+              </div>
+            )}
+
+            {success && (
+              <div className="p-3 border-l-2 border-[var(--status-positive)] bg-[var(--status-positive-soft)] text-[var(--status-positive)] text-xs font-semibold flex items-center gap-2">
+                <CheckCircle2 className="w-4 h-4 shrink-0" />
+                <span>{success}</span>
+              </div>
+            )}
+
+            <button
+              type="submit"
+              disabled={loading}
+              className="w-full py-3 px-4 rounded-[var(--radius-sm)] bg-[var(--accent-primary)] hover:bg-[var(--accent-primary-hover)] text-white font-semibold text-sm transition flex items-center justify-center gap-2"
+            >
+              <span>{loading ? 'Authenticating...' : isRegister ? 'Register Account' : 'Sign In'}</span>
+              <ArrowRight className="w-4 h-4" />
+            </button>
+          </form>
+
+          <div className="pt-4 border-t border-[var(--border-hairline)] flex items-center justify-between text-xs">
+            <button
+              type="button"
+              onClick={() => {
+                setIsRegister(!isRegister);
+                setError(null);
+                setSuccess(null);
+              }}
+              className="text-[var(--accent-primary)] font-semibold hover:underline underline-offset-4"
+            >
+              {isRegister ? 'Already have an account? Sign In' : "Don't have an account? Create one"}
+            </button>
+            <span className="flex items-center gap-1 text-[var(--text-muted)]">
+              <Lock className="w-3 h-3" /> bcrypt
+            </span>
           </div>
-
-          <div>
-            <label className="block text-xs font-semibold text-slate-700 mb-1">Password (Encrypted with bcrypt)</label>
-            <div className="relative">
-              <Key className="w-4 h-4 text-slate-400 absolute left-3 top-3" />
-              <input
-                type="password"
-                placeholder="••••••••"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl pl-10 pr-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 focus:bg-white"
-                required
-              />
-            </div>
-          </div>
-
-          {isRegister && (
-            <div>
-              <label className="block text-xs font-semibold text-slate-700 mb-1">Select Account Role</label>
-              <select
-                value={role}
-                onChange={(e) => setRole(e.target.value as any)}
-                className="w-full bg-slate-50 border border-slate-300 rounded-xl px-4 py-2.5 text-sm text-slate-800 focus:outline-none focus:border-blue-600 font-semibold"
-              >
-                <option value="APPLICANT">Borrower / Client (Applicant)</option>
-                <option value="OFFICER">Loan Underwriting Officer</option>
-              </select>
-            </div>
-          )}
-
-          {error && (
-            <div className="p-3 rounded-xl bg-rose-50 border border-rose-200 text-rose-700 text-xs font-semibold flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {success && (
-            <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-emerald-700 text-xs font-semibold flex items-center gap-2">
-              <CheckCircle2 className="w-4 h-4 shrink-0 text-emerald-600" />
-              <span>{success}</span>
-            </div>
-          )}
-
-          <button
-            type="submit"
-            disabled={loading}
-            className="w-full py-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white font-bold text-sm transition shadow-md shadow-blue-500/20 flex items-center justify-center gap-2"
-          >
-            <span>{loading ? 'Authenticating...' : isRegister ? 'Register Account' : 'Sign In'}</span>
-            <ArrowRight className="w-4 h-4" />
-          </button>
-        </form>
-
-        {/* Toggle Register / Login */}
-        <div className="text-center pt-2 border-t border-slate-100 flex items-center justify-between text-xs">
-          <button
-            onClick={() => {
-              setIsRegister(!isRegister);
-              setError(null);
-              setSuccess(null);
-            }}
-            className="text-blue-600 font-semibold hover:underline"
-          >
-            {isRegister ? 'Already have an account? Sign In' : "Don't have an account? Create one"}
-          </button>
-
-          <Link href="/" className="text-slate-500 hover:text-slate-800 font-medium">
-            ← Back to Dashboard
-          </Link>
         </div>
-
-      </div>
+      </main>
     </div>
   );
 }

@@ -20,46 +20,52 @@ if exist "%FINPILOT_ROOT%\.venv\Scripts\python.exe" (
     set "PYTHON_EXE=python"
 )
 
+if not exist "%FINPILOT_ROOT%\logs" mkdir "%FINPILOT_ROOT%\logs"
+
 echo [1/6] Launching Container Infrastructure (PostgreSQL & Qdrant)...
-docker compose up -d 2>nul
+docker compose up -d >nul 2>&1
 if %errorlevel% neq 0 (
     echo [NOTICE] Docker not running or unavailable. Continuing with local mode...
 )
 echo.
 
-echo [2/6] Starting Local Ollama AI Engine (Llama 3 / Mistral)...
+:: Stop any stale instances before starting fresh
+taskkill /F /IM node.exe >nul 2>&1
+taskkill /F /IM python.exe >nul 2>&1
+
+echo [2/6] Starting Local Ollama AI Engine (Mistral)...
 where ollama >nul 2>nul
 if %errorlevel% equ 0 (
-    start "Ollama Local LLM Engine" cmd /k "ollama serve"
-    echo [OK] Ollama service triggered in background.
+    wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "ollama serve > ""%FINPILOT_ROOT%\logs\ollama.log"" 2>&1"
+    echo [OK] Ollama service running in background.
 ) else (
     echo [NOTICE] Ollama executable not found on PATH. RAG Chatbot will run in local fallback mode.
 )
-echo.
 
 echo [3/6] Launching PyTorch Credit Scoring Microservice (Port 8000)...
-start "FinPilot ML Microservice" cmd /k "cd /d ""%FINPILOT_ROOT%\ml_service"" && ""%PYTHON_EXE%"" -m uvicorn app:app --host 127.0.0.1 --port 8000 --reload"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%\ml_service"" && ""%PYTHON_EXE%"" -m uvicorn app:app --host 127.0.0.1 --port 8000 > ""%FINPILOT_ROOT%\logs\ml_service.log"" 2>&1"
 
 echo [4/6] Launching Python RAG LLM Advisor Microservice (Port 8001)...
-start "FinPilot RAG Service" cmd /k "cd /d ""%FINPILOT_ROOT%\ml_service"" && ""%PYTHON_EXE%"" -m uvicorn rag_service:app --host 127.0.0.1 --port 8001 --reload"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "cd /d ""%FINPILOT_ROOT%\ml_service"" && ""%PYTHON_EXE%"" -m uvicorn rag_service:app --host 127.0.0.1 --port 8001 > ""%FINPILOT_ROOT%\logs\rag_service.log"" 2>&1"
 
 echo [5/6] Launching Node.js Core Backend Gateway (Port 4000)...
-start "FinPilot Core Backend" cmd /k "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%"" && npm run dev"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%"" && npm run dev > ""%FINPILOT_ROOT%\logs\backend.log"" 2>&1"
 
 echo [6/6] Launching Next.js Visual UI Dashboard (Port 3000)...
-start "FinPilot Visual Frontend" cmd /k "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%\frontend"" && npm run dev"
+wscript.exe "%FINPILOT_ROOT%\run_background.vbs" "set ""PATH=%PATH%"" && cd /d ""%FINPILOT_ROOT%\frontend"" && npm run dev > ""%FINPILOT_ROOT%\logs\frontend.log"" 2>&1"
 
 echo.
 echo ===================================================
-echo     FinPilot Started Successfully!
+echo     FinPilot Started Successfully in Background!
 echo ===================================================
 echo  - Visual UI Dashboard : http://localhost:3000/login
 echo  - Swagger API Portal   : http://localhost:4000/docs
 echo  - Core Backend Health  : http://localhost:4000/health
 echo  - PyTorch ML Engine    : http://localhost:8000/health
 echo  - Python RAG AI Engine : http://localhost:8001/health
+echo  - Service Logs         : %FINPILOT_ROOT%\logs\
 echo ===================================================
 echo.
 
-timeout /t 5 >nul
+timeout /t 4 >nul
 start http://localhost:3000/login

@@ -6,5 +6,5 @@ For i = 0 To WScript.Arguments.Count - 1
     cmdArgs = cmdArgs & WScript.Arguments(i)
 Next
 If cmdArgs <> "" Then
-    WshShell.Run "cmd /c " & cmdArgs, 0, False
+    WshShell.Run "cmd /c (" & cmdArgs & ")", 0, False
 End If

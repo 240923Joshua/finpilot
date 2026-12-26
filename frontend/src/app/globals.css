@@ -1,16 +1,62 @@
 @import "tailwindcss";
 
 :root {
-  --background: #f4f5f7;
-  --foreground: #1e293b;
-  --card-bg: #ffffff;
-  --border-color: #e2e8f0;
+  /* Surface Tokens */
+  --bg-canvas: #f6f4ef;
+  --bg-surface: #ffffff;
+  --bg-subtle: #edeae2;
+  --bg-ink: #141815;
+  --bg-ink-elevated: #1e2420;
+
+  /* Ink & Text Tokens */
+  --text-primary: #141815;
+  --text-secondary: #57534e;
+  --text-muted: #78716c;
+  --text-on-ink: #f6f4ef;
+  --text-on-ink-muted: #a8a29e;
+
+  /* Brand & Accent Tokens */
+  --accent-primary: #0f4c3a;
+  --accent-primary-hover: #0a3629;
+  --accent-primary-soft: #e6f0ec;
+  --accent-warm: #b45309;
+  --accent-warm-soft: #fef3c7;
+
+  /* Semantic State Tokens */
+  --status-positive: #15803d;
+  --status-positive-soft: #dcfce7;
+  --status-danger: #b91c1c;
+  --status-danger-soft: #fee2e2;
+
+  /* Border & Rule Tokens */
+  --border-hairline: #d6d1c7;
+  --border-subtle: #e7e3da;
+  --border-strong: #141815;
+  --border-on-ink: #2c332e;
+
+  /* Geometry & Motion Tokens */
+  --radius-sm: 2px;
+  --radius-md: 4px;
+
+  /* Typography Tokens */
+  --font-display: var(--font-display), Georgia, serif;
+  --font-sans: var(--font-sans), system-ui, -apple-system, sans-serif;
+  --font-mono: var(--font-mono), ui-monospace, monospace;
 }
 
 body {
-  color: var(--foreground);
-  background: var(--background);
-  font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, Oxygen, Ubuntu, Cantarell, "Helvetica Neue", sans-serif;
+  color: var(--text-primary);
+  background: var(--bg-canvas);
+  font-family: var(--font-sans);
   margin: 0;
   padding: 0;
+}
+
+.font-display {
+  font-family: var(--font-display);
+}
+
+.font-mono-num {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
 }
